@@ -26,8 +26,11 @@ RECAST=45,       -- detik tanpa gauge -> Stop lalu Start (0=mati)
 STUCK=8,
 HIDE_CURSOR=true,
 KEY=Enum.KeyCode.K, -- tombol ON/OFF (nil = tidak ada)
-UI_SIZE=64,LOGO_ASSET="",
-AFK_EVERY=120,   -- detik, input palsu anti-idle
+UI_SIZE=34,      -- ukuran tombol (px), dulu 64
+UI_ALPHA=0.35,   -- transparansi tombol saat ON (0=solid)
+STATUS_SHOW=true,-- false = sembunyikan label status di atas
+LOGO_ASSET="",
+AFK_MIN=40,AFK_MAX=90, -- detik, jeda acak antar anti-idle
 REJOIN=true,REJOIN_FILE="autofish.lua",
 }
 
@@ -39,15 +42,17 @@ gui.Name="AutofishUI" gui.ResetOnSpawn=false gui.DisplayOrder=999 gui.IgnoreGuiI
 gui.Parent=pg
 status=Instance.new("TextLabel")
 status.AnchorPoint=Vector2.new(0.5,0)
-status.Position=UDim2.new(0.5,0,0,42)
-status.Size=UDim2.fromOffset(440,22)
+status.Position=UDim2.new(0.5,0,0,40)
+status.Size=UDim2.fromOffset(230,15)
 status.BackgroundColor3=Color3.fromRGB(0,0,0)
-status.BackgroundTransparency=0.35
+status.BackgroundTransparency=0.6
+status.TextTransparency=0.15
 status.TextColor3=Color3.fromRGB(255,255,255)
-status.Font=Enum.Font.GothamBold
-status.TextSize=13
+status.Font=Enum.Font.Gotham
+status.TextSize=10
 status.TextTruncate=Enum.TextTruncate.AtEnd
 status.Text="Autofish: memuat..."
+status.Visible=C.STATUS_SHOW
 status.Parent=gui
 end)
 local function setStatus(t) pcall(function() status.Text="Autofish: "..tostring(t) end) end
@@ -300,23 +305,41 @@ local ok,e=pcall(step,dt)
 if not ok and e~=lastErr then lastErr=e log("ERROR:",e) end
 end)
 
--- ANTI-AFK / REJOIN
-lp.Idled:Connect(function()
+-- ANTI-AFK (berlapis, jeda acak)
+-- 1) VirtualUser klik kanan  2) gerak mouse kecil  3) tombol F13 (jarang di-bind)
+-- 4) drag kamera klik kanan. Jalan terus walau autofish OFF.
+local lastAfk=0
+local function afkPulse()
+lastAfk=os.clock()
 pcall(function() VU:CaptureController() VU:ClickButton2(Vector2.new()) end)
-end)
-task.spawn(function()
-while true do
-task.wait(C.AFK_EVERY)
 pcall(function()
-VU:CaptureController()
+local x,y=safePt()
+local j=math.random(-4,4)
+VIM:SendMouseMoveEvent(x+j,y-j,game)
+end)
+pcall(function()
+VIM:SendKeyEvent(true,Enum.KeyCode.F13,false,game)
+task.wait(0.05)
+VIM:SendKeyEvent(false,Enum.KeyCode.F13,false,game)
+end)
+pcall(function()
 local cam=workspace.CurrentCamera
 local cf=cam and cam.CFrame or CFrame.new()
+VU:CaptureController()
 VU:Button2Down(Vector2.new(0,0),cf)
 task.wait(0.1)
 VU:Button2Up(Vector2.new(0,0),cf)
 end)
 end
+lp.Idled:Connect(function() task.spawn(afkPulse) end)
+task.spawn(function()
+while true do
+task.wait(math.random(C.AFK_MIN,C.AFK_MAX))
+afkPulse()
+end
 end)
+
+-- REJOIN
 local rejoining=false
 local function rejoin()
 if rejoining or not C.REJOIN then return end
@@ -399,7 +422,7 @@ end
 pcall(function()
 local btn=Instance.new("ImageButton")
 btn.Size=UDim2.fromOffset(C.UI_SIZE,C.UI_SIZE)
-btn.Position=UDim2.new(0.92,0,0.3,0)
+btn.Position=UDim2.new(1,-(C.UI_SIZE/2+8),0.3,0)
 btn.AnchorPoint=Vector2.new(0.5,0.5)
 btn.BackgroundColor3=Color3.fromRGB(15,15,15)
 btn.AutoButtonColor=false
@@ -415,24 +438,26 @@ t.Font=Enum.Font.GothamBold t.TextScaled=true t.TextColor3=Color3.new(1,1,1)
 t.Parent=btn
 end
 local ring=Instance.new("UIStroke",btn)
-ring.Thickness=3
+ring.Thickness=2
 local lab=Instance.new("TextLabel")
 lab.BackgroundTransparency=1
-lab.Size=UDim2.fromOffset(C.UI_SIZE+20,16)
-lab.Position=UDim2.new(0.5,0,1,4)
+lab.Size=UDim2.fromOffset(C.UI_SIZE+16,12)
+lab.Position=UDim2.new(0.5,0,1,2)
 lab.AnchorPoint=Vector2.new(0.5,0)
-lab.Font=Enum.Font.GothamBold lab.TextSize=12 lab.TextStrokeTransparency=0.3
+lab.Font=Enum.Font.GothamBold lab.TextSize=9 lab.TextStrokeTransparency=0.5
 lab.Parent=btn
 
 local function refresh()
 if enabled then
-ring.Color=Color3.fromRGB(60,220,120) lab.Text="AUTOFISH ON"
+ring.Color=Color3.fromRGB(60,220,120) lab.Text="ON"
 lab.TextColor3=Color3.fromRGB(120,255,160)
-btn.ImageColor3=Color3.new(1,1,1) btn.ImageTransparency=0
+btn.ImageColor3=Color3.new(1,1,1) btn.ImageTransparency=C.UI_ALPHA
+btn.BackgroundTransparency=C.UI_ALPHA
 else
-ring.Color=Color3.fromRGB(220,70,70) lab.Text="AUTOFISH OFF"
+ring.Color=Color3.fromRGB(220,70,70) lab.Text="OFF"
 lab.TextColor3=Color3.fromRGB(255,120,120)
-btn.ImageColor3=Color3.fromRGB(120,120,120) btn.ImageTransparency=0.25
+btn.ImageColor3=Color3.fromRGB(120,120,120) btn.ImageTransparency=0.5
+btn.BackgroundTransparency=0.5
 end
 end
 local function setEnabled(v)
