@@ -1,15 +1,11 @@
 local SRC=[==[
-do
-local Players=game:GetService("Players")
-local RS=game:GetService("RunService")
-local VIM=game:GetService("VirtualInputManager")
-local VU=game:GetService("VirtualUser")
-local GS=game:GetService("GuiService")
-local UIS=game:GetService("UserInputService")
-local TP=game:GetService("TeleportService")
+local Players,RS,VIM,VU,GS,UIS,TP=game:GetService("Players"),game:GetService("RunService"),game:GetService("VirtualInputManager"),game:GetService("VirtualUser"),game:GetService("GuiService"),game:GetService("UserInputService"),game:GetService("TeleportService")
 local lp=Players.LocalPlayer
 local pg=lp:WaitForChild("PlayerGui")
 local env=(typeof(getgenv)=="function" and getgenv()) or _G
+local E,U,O,V2,RGB=Enum,UDim2.new,UDim2.fromOffset,Vector2.new,Color3.fromRGB
+local FB,FN,FC,XL,XC,XR=E.Font.GothamBold,E.Font.Gotham,E.Font.Code,E.TextXAlignment.Left,E.TextXAlignment.Center,E.TextXAlignment.Right
+do
 pcall(function() if env.AUTOFISH_KILL then env.AUTOFISH_KILL() end end)
 pcall(function() local o=pg:FindFirstChild("AutofishUI") if o then o:Destroy() end end)
 local dead,conns=false,{}
@@ -28,8 +24,9 @@ SAFE_X=0.55,SAFE_Y=0.62,
 AUTO_START=true,START_WAIT=2.5,START_RETRY=4,
 RECAST=45,STUCK=8,
 HIDE_CURSOR=true,
-KEY=Enum.KeyCode.K, -- tombol ON/OFF di keyboard (nil = tidak ada)
+KEY=E.KeyCode.K, -- tombol ON/OFF di keyboard (nil = tidak ada)
 AFK=true,
+MENU=0.9, -- ukuran menu (0.6-1.4), bisa diubah juga dari menu
 AFK_MIN=40,AFK_MAX=90,
 REJOIN=true,REJOIN_FILE="autofish_all.lua",
 }
@@ -40,16 +37,14 @@ gui.Name="AutofishUI" gui.ResetOnSpawn=false gui.DisplayOrder=999 gui.IgnoreGuiI
 gui.Parent=pg
 status=Instance.new("TextButton")
 status.AutoButtonColor=false
-status.AnchorPoint=Vector2.new(0.5,0)
-status.Position=UDim2.new(0.5,0,0,40)
-status.Size=UDim2.fromOffset(230,15)
-status.BackgroundColor3=Color3.fromRGB(0,0,0)
+status.AnchorPoint=V2(0.5,0)
+status.Position=U(0.5,0,0,40)
+status.Size=O(230,15)
+status.BackgroundColor3=RGB(0,0,0)
 status.BackgroundTransparency=0.6
-status.TextTransparency=0.15
-status.TextColor3=Color3.fromRGB(255,255,255)
-status.Font=Enum.Font.Gotham
+status.TextColor3=RGB(255,255,255)
+status.Font=FN
 status.TextSize=10
-status.TextTruncate=Enum.TextTruncate.AtEnd
 status.Text="Autofish: memuat..."
 status.Parent=gui
 end)
@@ -95,7 +90,7 @@ if C.HIDE_CURSOR and enabled and UIS.MouseIconEnabled then UIS.MouseIconEnabled=
 end)
 local function safePt()
 local cam=workspace.CurrentCamera
-local vp=cam and cam.ViewportSize or Vector2.new(1920,1080)
+local vp=cam and cam.ViewportSize or V2(1920,1080)
 return vp.X*C.SAFE_X,vp.Y*C.SAFE_Y
 end
 local function pressDown()
@@ -221,7 +216,7 @@ if C.KEY then cn(UIS.InputBegan,function(i,gp) if not gp and i.KeyCode==C.KEY th
 local function step(dt)
 if not enabled then return end
 local cam=workspace.CurrentCamera
-local vp=cam and cam.ViewportSize or Vector2.new(1920,1080)
+local vp=cam and cam.ViewportSize or V2(1920,1080)
 local now=os.clock()
 if not (valid(oz) and valid(wz)) then
 if oz or wz then dropGauge("hilang") end
@@ -311,24 +306,24 @@ local ok,e=pcall(step,dt)
 if not ok and e~=lastErr then lastErr=e log("ERROR:",e) end
 end)
 local function afkPulse()
-pcall(function() VU:CaptureController() VU:ClickButton2(Vector2.new()) end)
+pcall(function() VU:CaptureController() VU:ClickButton2(V2()) end)
 pcall(function()
 local x,y=safePt()
 local j=math.random(-4,4)
 VIM:SendMouseMoveEvent(x+j,y-j,game)
 end)
 pcall(function()
-VIM:SendKeyEvent(true,Enum.KeyCode.F13,false,game)
+VIM:SendKeyEvent(true,E.KeyCode.F13,false,game)
 task.wait(0.05)
-VIM:SendKeyEvent(false,Enum.KeyCode.F13,false,game)
+VIM:SendKeyEvent(false,E.KeyCode.F13,false,game)
 end)
 pcall(function()
 local cam=workspace.CurrentCamera
 local cf=cam and cam.CFrame or CFrame.new()
 VU:CaptureController()
-VU:Button2Down(Vector2.new(0,0),cf)
+VU:Button2Down(V2(0,0),cf)
 task.wait(0.1)
-VU:Button2Up(Vector2.new(0,0),cf)
+VU:Button2Up(V2(0,0),cf)
 end)
 end
 cn(lp.Idled,function() task.spawn(afkPulse) end)
@@ -375,34 +370,13 @@ end)
 if not okMain then log("ERROR FATAL:",errMain) end
 end
 do
-local Players=game:GetService("Players")
-local RS=game:GetService("RunService")
-local UIS=game:GetService("UserInputService")
-local lp=Players.LocalPlayer
-local pg=lp:WaitForChild("PlayerGui")
-local env=(typeof(getgenv)=="function" and getgenv()) or _G
-pcall(function() if env.AFMENU_KILL then env.AFMENU_KILL() end end)
-pcall(function() local o=pg:FindFirstChild("AutofishMenu") if o then o:Destroy() end end)
 local AF=env.AF
-if not AF then
-warn("[Autofish] Inti gagal dimuat, menu dibatalkan")
-pcall(function()
-local g=Instance.new("ScreenGui") g.Name="AutofishMenu" g.Parent=pg
-local l=Instance.new("TextLabel")
-l.Size=UDim2.fromOffset(300,24) l.Position=UDim2.new(0.5,-150,0,60)
-l.Text="Inti autofish gagal dimuat" l.TextColor3=Color3.new(1,0.4,0.4) l.BackgroundColor3=Color3.new(0,0,0)
-l.Parent=g
-task.delay(5,function() g:Destroy() end)
-end)
-return
-end
-
 local C=AF.C
--- KONFIGURASI MENU
-local M={S=42,K=1.25,COLOR=Color3.new(0,0,0),ASSET=""} -- S ukuran logo, K skala menu, COLOR warna logo (putih jika kurang jelas)
+C.MENU=C.MENU or 0.9
+local M={COLOR=C.LOGO_COLOR or Color3.new(0,0,0),ASSET=""}
 local dead,conns=false,{}
 local function cn(s,f) local c=s:Connect(f) conns[#conns+1]=c return c end
-
+pcall(function() local o=pg:FindFirstChild("AutofishMenu") if o then o:Destroy() end end)
 local LOGO=[=[
 iVBORw0KGgoAAAANSUhEUgAAAEgAAABIAQMAAABvIyEEAAAABlBMVEUAAAD///+l2Z/dAAAAAnRSTlMA/1uRIrUAAAHOSURBVHja
 bdIxixQHFAfw37xZd04YvCUcxwirLsQ0pplySSC7BEv9AlaCwtU2YhHM2lhKbFLlW+QDZMIux4kQD4Q0WgyiuOAhq+zheszeWLhN
@@ -433,9 +407,7 @@ local ok,r=pcall(function() writefile("autofish_logo2.png",dec(LOGO)) return get
 if ok then return r end
 end
 end
-
 local okM,errM=pcall(function()
-local E=Enum
 local gui=Instance.new("ScreenGui")
 gui.Name="AutofishMenu" gui.ResetOnSpawn=false gui.DisplayOrder=998 gui.IgnoreGuiInset=true
 gui.Parent=pg
@@ -444,7 +416,6 @@ dead=true
 for _,c in ipairs(conns) do pcall(function() c:Disconnect() end) end
 pcall(function() gui:Destroy() end)
 end
-
 local function mk(c,p,par)
 local o=Instance.new(c)
 for k,v in pairs(p) do o[k]=v end
@@ -452,7 +423,7 @@ o.Parent=par
 return o
 end
 local function rnd(o,r) mk("UICorner",{CornerRadius=UDim.new(0,r)},o) end
-local WH,BG,SB,CD,AC,DIM=Color3.new(1,1,1),Color3.fromRGB(8,12,22),Color3.fromRGB(14,19,32),Color3.fromRGB(24,30,46),Color3.fromRGB(0,170,255),Color3.fromRGB(150,160,180)
+local WH,BG,SB,CD,AC,DIM=Color3.new(1,1,1),RGB(8,12,22),RGB(14,19,32),RGB(24,30,46),RGB(0,170,255),RGB(150,160,180)
 local function isIn(i) return i.UserInputType==E.UserInputType.MouseButton1 or i.UserInputType==E.UserInputType.Touch end
 local function dragify(h,t,tap)
 local d,ds,sp,mv=false,nil,nil,false
@@ -461,129 +432,110 @@ cn(UIS.InputChanged,function(i)
 if d and (i.UserInputType==E.UserInputType.MouseMovement or i.UserInputType==E.UserInputType.Touch) then
 local v=i.Position-ds
 if v.Magnitude>8 then mv=true end
-if mv then t.Position=UDim2.new(sp.X.Scale,sp.X.Offset+v.X,sp.Y.Scale,sp.Y.Offset+v.Y) end
+if mv then t.Position=U(sp.X.Scale,sp.X.Offset+v.X,sp.Y.Scale,sp.Y.Offset+v.Y) end
 end
 end)
 cn(UIS.InputEnded,function(i) if d and isIn(i) then d=false if not mv and tap then tap() end end end)
 end
 local function lbl(par,p)
 p.BackgroundTransparency=1 p.TextColor3=p.TextColor3 or WH
-p.Font=p.Font or E.Font.Gotham p.TextSize=p.TextSize or 13
-p.TextXAlignment=p.TextXAlignment or E.TextXAlignment.Left
+p.Font=p.Font or FN p.TextSize=p.TextSize or 13
+p.TextXAlignment=p.TextXAlignment or XL
 return mk("TextLabel",p,par)
 end
-
-local S,K,W,H=M.S,M.K,520,320
-local h=math.ceil(S/K)
+local function tbtn(par,p)
+local x,r=p.X or -8,p.R or 6
+p.X=nil p.R=nil
+p.BorderSizePixel=0 p.AutoButtonColor=false p.Font=FB p.TextSize=p.TextSize or 12 p.TextColor3=p.TextColor3 or WH
+p.AnchorPoint=V2(1,0.5) p.Position=U(1,x,0.5,0)
+local b=mk("TextButton",p,par)
+rnd(b,r)
+return b
+end
+local K,W,H,h=C.MENU,480,300,44
+local function SZ() return math.floor(h*K+0.5) end
+local applyScale
 local logo=logoAsset()
-
--- satu kesatuan: logo = tombol buka/tutup, menu tumbuh dari logo
-local root=mk("Frame",{Size=UDim2.fromOffset(S,S),AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-8,0.3,0),BackgroundTransparency=1},gui)
-local body=mk("Frame",{Size=UDim2.fromOffset(W,H),BackgroundColor3=BG,BackgroundTransparency=0.1,BorderSizePixel=0,Visible=false},root)
+local root=mk("Frame",{Size=O(SZ(),SZ()),AnchorPoint=V2(1,0),Position=U(1,-8,0.3,0),BackgroundTransparency=1},gui)
+local body=mk("Frame",{Size=O(W,H),BackgroundColor3=BG,BackgroundTransparency=0.1,BorderSizePixel=0,Visible=false},root)
 rnd(body,8)
-mk("UIScale",{Scale=K},body)
-mk("ImageLabel",{Size=UDim2.fromOffset(190,190),AnchorPoint=Vector2.new(0.5,0.5),Position=UDim2.fromOffset(325,178),BackgroundTransparency=1,Image=logo or "",ImageTransparency=0.9},body)
-local btn=mk("ImageButton",{Size=UDim2.fromOffset(S,S),BackgroundTransparency=1,AutoButtonColor=false,BorderSizePixel=0,Image=logo or "",ZIndex=3},root)
-if not logo then lbl(btn,{Size=UDim2.fromScale(1,1),Text="AF",Font=E.Font.GothamBold,TextSize=14,TextColor3=M.COLOR,TextXAlignment=E.TextXAlignment.Center,ZIndex=4}) end
-local lab=lbl(root,{Size=UDim2.fromOffset(S+16,12),Position=UDim2.new(0,-8,0,S+2),Font=E.Font.GothamBold,TextSize=9,TextStrokeTransparency=0.5,TextXAlignment=E.TextXAlignment.Center})
-
--- header
-local tb=mk("Frame",{Position=UDim2.fromOffset(h+4,0),Size=UDim2.new(1,-(h+4),0,h),BackgroundTransparency=1},body)
-lbl(tb,{Position=UDim2.fromOffset(6,0),Size=UDim2.new(1,-40,1,0),Text="CULEX AUTOFISH  [v2.0]",Font=E.Font.GothamBold,TextSize=14,TextColor3=AC})
-mk("Frame",{Position=UDim2.fromOffset(0,h),Size=UDim2.new(1,0,0,2),BackgroundColor3=AC,BackgroundTransparency=0.35,BorderSizePixel=0},body)
-local side=mk("Frame",{Position=UDim2.fromOffset(0,h+2),Size=UDim2.new(0,130,1,-(h+2)),BackgroundColor3=SB,BackgroundTransparency=0.2,BorderSizePixel=0},body)
+local sc=mk("UIScale",{Scale=K},body)
+mk("ImageLabel",{Size=O(170,170),AnchorPoint=V2(0.5,0.5),Position=O(138+(W-146)/2,h+8+(H-h-14)/2),BackgroundTransparency=1,Image=logo or "",ImageTransparency=0.9},body)
+local btn=mk("ImageButton",{Size=O(SZ(),SZ()),BackgroundTransparency=1,AutoButtonColor=false,BorderSizePixel=0,Image=logo or "",ZIndex=3},root)
+if not logo then lbl(btn,{Size=U(1,0,1,0),Text="AF",Font=FB,TextSize=14,TextColor3=M.COLOR,TextXAlignment=XC,ZIndex=4}) end
+local lab=lbl(root,{Size=O(SZ()+16,12),Position=U(0,-8,0,SZ()+2),Font=FB,TextSize=9,TextStrokeTransparency=0.5,TextXAlignment=XC})
+local tb=mk("Frame",{Position=O(h+4,0),Size=U(1,-(h+4),0,h),BackgroundTransparency=1},body)
+lbl(tb,{Position=O(6,0),Size=U(1,-40,1,0),Text="CULEX AUTOFISH  [v2.2]",Font=FB,TextSize=14,TextColor3=AC})
+mk("Frame",{Position=O(0,h),Size=U(1,0,0,2),BackgroundColor3=AC,BackgroundTransparency=0.35,BorderSizePixel=0},body)
+local side=mk("Frame",{Position=O(0,h+2),Size=U(0,130,1,-(h+2)),BackgroundColor3=SB,BackgroundTransparency=0.2,BorderSizePixel=0},body)
 rnd(side,8)
-
--- halaman & tab
-local pages,tabs,nt={}, {},0
+local pages,tabs,nt={},{},0
 local function show(n)
 for k,p in pairs(pages) do p.Visible=(k==n) end
 for k,t in pairs(tabs) do t.b.BackgroundTransparency=(k==n) and 0 or 1 t.a.Visible=(k==n) end
 end
-local function newPage(name,title)
+local function newPage(name)
 nt=nt+1
-local b=mk("TextButton",{Size=UDim2.new(1,-10,0,34),Position=UDim2.fromOffset(5,8+(nt-1)*40),BackgroundColor3=CD,BorderSizePixel=0,Text="   "..name,Font=E.Font.GothamBold,TextSize=14,TextColor3=WH,TextXAlignment=E.TextXAlignment.Left,AutoButtonColor=false},side)
+local b=mk("TextButton",{Size=U(1,-10,0,34),Position=O(5,8+(nt-1)*40),BackgroundColor3=CD,BorderSizePixel=0,Text="   "..name,Font=FB,TextSize=14,TextColor3=WH,TextXAlignment=XL,AutoButtonColor=false},side)
 rnd(b,6)
-local a=mk("Frame",{Size=UDim2.fromOffset(3,20),Position=UDim2.fromOffset(4,7),BackgroundColor3=AC,BorderSizePixel=0},b)
-tabs[name]={b=b,a=a}
-local f=mk("ScrollingFrame",{Position=UDim2.fromOffset(138,h+8),Size=UDim2.new(1,-146,1,-(h+14)),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=3,AutomaticCanvasSize=E.AutomaticSize.Y,CanvasSize=UDim2.new(),Visible=false},body)
+tabs[name]={b=b,a=mk("Frame",{Size=O(3,20),Position=O(4,7),BackgroundColor3=AC,BorderSizePixel=0},b)}
+local f=mk("ScrollingFrame",{Position=O(138,h+8),Size=U(1,-146,1,-(h+14)),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=3,AutomaticCanvasSize=E.AutomaticSize.Y,CanvasSize=U(),Visible=false},body)
 mk("UIListLayout",{Padding=UDim.new(0,6),SortOrder=E.SortOrder.LayoutOrder},f)
 pages[name]=f
 b.Activated:Connect(function() show(name) end)
-local P={f=f,n=0}
-local function add(c,p) P.n=P.n+1 p.LayoutOrder=P.n return mk(c,p,f) end
-P.add=add
-add("TextLabel",{Size=UDim2.new(1,0,0,30),BackgroundTransparency=1,Text=title,Font=E.Font.GothamBold,TextSize=20,TextColor3=WH,TextXAlignment=E.TextXAlignment.Left})
+local P={n=0}
+function P.add(c,p) P.n=P.n+1 p.LayoutOrder=P.n return mk(c,p,f) end
+P.add("TextLabel",{Size=U(1,0,0,30),BackgroundTransparency=1,Text=name,Font=FB,TextSize=20,TextColor3=WH,TextXAlignment=XL})
 return P
 end
-local function head(P,t)
-P.add("TextLabel",{Size=UDim2.new(1,0,0,20),BackgroundTransparency=1,Text=t,Font=E.Font.GothamBold,TextSize=13,TextColor3=AC,TextXAlignment=E.TextXAlignment.Left})
-end
+local function head(P,t) P.add("TextLabel",{Size=U(1,0,0,20),BackgroundTransparency=1,Text=t,Font=FB,TextSize=13,TextColor3=AC,TextXAlignment=XL}) end
 local function card(P,label,ht)
-local c=P.add("Frame",{Size=UDim2.new(1,-6,0,ht or 38),BackgroundColor3=CD,BackgroundTransparency=0.1,BorderSizePixel=0})
+local c=P.add("Frame",{Size=U(1,-6,0,ht or 38),BackgroundColor3=CD,BackgroundTransparency=0.1,BorderSizePixel=0})
 rnd(c,6)
-if label then lbl(c,{Position=UDim2.fromOffset(10,0),Size=UDim2.new(1,-130,1,0),Text=label}) end
+if label then lbl(c,{Position=O(10,0),Size=U(1,-130,1,0),Text=label}) end
 return c
 end
 local sync={}
 local function sw(P,label,get,set)
-local c=card(P,label)
-local b=mk("TextButton",{AnchorPoint=Vector2.new(1,0.5),Position=UDim2.new(1,-8,0.5,0),Size=UDim2.fromOffset(56,24),BorderSizePixel=0,Font=E.Font.GothamBold,TextSize=12,TextColor3=WH,AutoButtonColor=false},c)
-rnd(b,12)
+local b=tbtn(card(P,label),{Size=O(56,24),R=12})
 local function r()
 local v=get()
 b.Text=v and "ON" or "OFF"
-b.BackgroundColor3=v and Color3.fromRGB(30,150,85) or Color3.fromRGB(95,40,48)
+b.BackgroundColor3=v and RGB(30,150,85) or RGB(95,40,48)
 end
 b.Activated:Connect(function() set(not get()) r() end)
 r() sync[#sync+1]=r
 end
-local function stp(P,label,key,d,lo,hi,fmt)
+local function stp(P,label,key,d,lo,hi,fmt,fn)
 local c=card(P,label)
-local v=lbl(c,{AnchorPoint=Vector2.new(1,0.5),Position=UDim2.new(1,-40,0.5,0),Size=UDim2.fromOffset(56,24),TextXAlignment=E.TextXAlignment.Center,Font=E.Font.Code})
+local v=lbl(c,{AnchorPoint=V2(1,0.5),Position=U(1,-40,0.5,0),Size=O(56,24),TextXAlignment=XC,Font=FC})
 local function r() v.Text=string.format(fmt,C[key]) end
 local function bt(t,x,dd)
-local b=mk("TextButton",{AnchorPoint=Vector2.new(1,0.5),Position=UDim2.new(1,x,0.5,0),Size=UDim2.fromOffset(26,24),BackgroundColor3=SB,BorderSizePixel=0,Text=t,Font=E.Font.GothamBold,TextSize=16,TextColor3=AC,AutoButtonColor=false},c)
-rnd(b,6)
+local b=tbtn(c,{X=x,Size=O(26,24),BackgroundColor3=SB,Text=t,TextSize=16,TextColor3=AC})
 b.Activated:Connect(function()
 local n=math.floor((C[key]+dd)/d+0.5)*d
 C[key]=math.max(lo,math.min(hi,n)) r()
+if fn then fn() end
 end)
 end
 bt("-",-100,-d) bt("+",-8,d)
 r()
 end
 local function act(P,label,txt,fn)
-local c=card(P,label)
-local b=mk("TextButton",{AnchorPoint=Vector2.new(1,0.5),Position=UDim2.new(1,-8,0.5,0),Size=UDim2.fromOffset(84,24),BackgroundColor3=AC,BorderSizePixel=0,Text=txt,Font=E.Font.GothamBold,TextSize=12,TextColor3=WH,AutoButtonColor=false},c)
-rnd(b,6)
-b.Activated:Connect(function() pcall(fn) end)
+tbtn(card(P,label),{Size=O(76,24),BackgroundColor3=AC,Text=txt}).Activated:Connect(function() pcall(fn) end)
 end
-local info={}
-local function row(P,k)
-local c=card(P,k)
-info[k]=lbl(c,{AnchorPoint=Vector2.new(1,0.5),Position=UDim2.new(1,-10,0.5,0),Size=UDim2.fromOffset(170,24),TextXAlignment=E.TextXAlignment.Right,Font=E.Font.Code,TextColor3=AC})
-end
-
--- PROFIL
-local P1=newPage("Profil","Profil")
+local P1=newPage("Profil")
 local pc=card(P1,nil,96)
-local av=mk("ImageLabel",{Position=UDim2.fromOffset(10,10),Size=UDim2.fromOffset(76,76),BackgroundColor3=BG,BorderSizePixel=0},pc)
+local av=mk("ImageLabel",{Position=O(10,10),Size=O(76,76),BackgroundColor3=BG,BorderSizePixel=0},pc)
 rnd(av,38)
 task.spawn(function()
 pcall(function() av.Image=Players:GetUserThumbnailAsync(lp.UserId,E.ThumbnailType.HeadShot,E.ThumbnailSize.Size150x150) end)
 end)
 local ex="?"
 pcall(function() ex=identifyexecutor() end)
-lbl(pc,{Position=UDim2.fromOffset(96,6),Size=UDim2.new(1,-100,1,-10),Font=E.Font.Code,TextSize=12,TextYAlignment=E.TextYAlignment.Top,
+lbl(pc,{Position=O(96,6),Size=U(1,-100,1,-10),Font=FC,TextSize=12,TextYAlignment=E.TextYAlignment.Top,
 Text=string.format("%s\n@%s\nID    : %d\nUmur  : %d hari\nExec  : %s\nDevice: %s",lp.DisplayName,lp.Name,lp.UserId,lp.AccountAge,tostring(ex),(UIS.TouchEnabled and not UIS.KeyboardEnabled) and "Mobile" or "PC")})
-head(P1,"Tentang")
-local pt=card(P1,nil,58)
-lbl(pt,{Position=UDim2.fromOffset(10,0),Size=UDim2.new(1,-20,1,0),Font=E.Font.Gotham,TextSize=12,TextWrapped=true,TextColor3=DIM,
-Text="Autofish otomatis: bar putih mengikuti zona oranye, tap PERFECT di tengah zona, anti-AFK dan auto rejoin."})
-
--- AUTOMATICALLY
-local P2=newPage("Automatically","Automatically")
+local P2=newPage("Automatically")
 head(P2,"Auto Fish")
 sw(P2,"Script (ON/OFF)",function() return AF.get().on end,function(v) AF.set(v) end)
 sw(P2,"Auto-tap PERFECT",function() return C.TAP end,function(v) C.TAP=v end)
@@ -594,6 +546,7 @@ head(P2,"Kalibrasi")
 stp(P2,"Tap lead (detik)","TAP_LEAD",0.005,0,0.15,"%.3f")
 stp(P2,"Kemudi lead (detik)","LEAD",0.01,0,0.2,"%.2f")
 stp(P2,"Lebar zona tap","TAP_RATIO",0.01,0.02,0.3,"%.2f")
+stp(P2,"Ukuran menu","MENU",0.05,0.6,1.4,"%.2f",function() applyScale() end)
 head(P2,"Sistem")
 sw(P2,"Sembunyikan kursor",function() return C.HIDE_CURSOR end,function(v) C.HIDE_CURSOR=v AF.apply() end)
 sw(P2,"Anti-AFK",function() return C.AFK end,function(v) C.AFK=v end)
@@ -601,14 +554,67 @@ sw(P2,"Auto rejoin",function() return C.REJOIN end,function(v) C.REJOIN=v end)
 sw(P2,"Label status",function() return AF.status.Visible end,function(v) AF.status.Visible=v end)
 act(P2,"Pindah server","Rejoin",function() AF.rejoin() end)
 act(P2,"Matikan script","Tutup",function() AF.kill() end)
-
--- INFO
-local P3=newPage("Info","Info")
+local P3=newPage("Info")
+local info,picks,picking,saved={}, {}, nil, {}
+local function path(d)
+local t={}
+while d and d~=pg do
+local k=0
+for _,c in ipairs(d.Parent:GetChildren()) do
+if c.Name==d.Name then k=k+1 end
+if c==d then break end
+end
+table.insert(t,1,d.Name.."#"..k)
+d=d.Parent
+end
+return table.concat(t,"/")
+end
+local function resolve(p)
+local o=pg
+for n,k in p:gmatch("([^/#]+)#(%d+)") do
+local i,f=0
+for _,c in ipairs(o:GetChildren()) do
+if c.Name==n then i=i+1 if i==tonumber(k) then f=c break end end
+end
+o=f
+if not o then return end
+end
+return o
+end
+pcall(function()
+if isfile("autofish_pick.txt") then for k,p in readfile("autofish_pick.txt"):gmatch("(%a)=([^\n]+)") do saved[k]=p end end
+end)
+local function savePicks()
+pcall(function()
+local t={}
+for k,p in pairs(saved) do t[#t+1]=k.."="..p end
+writefile("autofish_pick.txt",table.concat(t,"\n"))
+end)
+end
+local function row(k,pk)
+local c=card(P3,k)
+info[k]=lbl(c,{AnchorPoint=V2(1,0.5),Position=U(1,pk and -62 or -10,0.5,0),Size=O(120,24),TextXAlignment=XR,Font=FC,TextColor3=AC})
+if pk then
+local b=tbtn(c,{Size=O(46,22),BackgroundColor3=SB,Text="Atur",TextSize=11,TextColor3=AC})
+b.Activated:Connect(function() picking=pk AF.log("tap angka "..k.." di layar...") end)
+end
+end
 head(P3,"Akun & Game")
-row(P3,"Gold") row(P3,"Permata") row(P3,"Luck") row(P3,"Cooler")
+row("Gold","g") row("Permata","m") row("Luck","l") row("Cooler")
 head(P3,"Sesi")
-row(P3,"Status") row(P3,"Uptime") row(P3,"Tangkapan") row(P3,"Hit zona") row(P3,"Tap otomatis") row(P3,"FPS") row(P3,"Ping")
-
+row("Status") row("Uptime") row("Tangkapan") row("Hit zona") row("Tap otomatis") row("FPS") row("Ping")
+cn(UIS.InputBegan,function(i)
+if not picking or not isIn(i) then return end
+for _,dy in ipairs({0,36,-36}) do
+local best
+for _,d in ipairs(pg:GetGuiObjectsAtPosition(i.Position.X,i.Position.Y+dy)) do
+if d:IsA("TextLabel") and d.Text~="" and not d:IsDescendantOf(gui) and (not best or d.AbsoluteSize.X<best.AbsoluteSize.X) then best=d end
+end
+if best then picks[picking]=best saved[picking]=path(best) savePicks() picking=nil AF.log("dipilih & disimpan: "..best.Text) return end
+end
+AF.log("tidak ada teks di titik itu, tekan Atur lagi")
+picking=nil
+end)
 local function vis(o)
 local c=o
 while c and c~=pg do
@@ -617,54 +623,62 @@ c=c.Parent
 end
 return true
 end
-local function fm(v)
-if type(v)=="number" then
-local t=tostring(math.floor(v)):reverse():gsub("(%d%d%d)","%1,"):reverse()
-return (t:gsub("^,",""))
-end
-return tostring(v)
-end
-local function fromStats()
-local g,m,l
-local ls=lp:FindFirstChild("leaderstats")
-if ls then
-for _,v in ipairs(ls:GetChildren()) do
-local n=v.Name:lower()
-if n:find("coin") or n:find("gold") or n:find("cash") or n:find("money") then g=g or v.Value
-elseif n:find("gem") or n:find("diamond") then m=m or v.Value
-elseif n:find("luck") then l=l or v.Value end
+local function hue(d)
+for _=1,5 do
+d=d.Parent
+if not d or d==pg then return end
+local c
+if d:IsA("GuiObject") and d.BackgroundTransparency<0.9 then c=d.BackgroundColor3 end
+if d:IsA("ImageLabel") and d.ImageTransparency<0.9 then c=d.ImageColor3 end
+local g=d:FindFirstChildWhichIsA("UIGradient")
+if g then c=g.Color.Keypoints[1].Value end
+if c then
+local hh,s,v=c:ToHSV()
+if s>0.45 and v>0.6 then return hh end
 end
 end
-for k,v in pairs(lp:GetAttributes()) do
-local n=k:lower()
-if n:find("luck") then l=l or v elseif n:find("gold") or n:find("coin") then g=g or v elseif n:find("gem") then m=m or v end
 end
-return g,m,l
-end
-local function fromHud()
-local L,luck,cool,full={}
+local hud={}
+local function scanHud()
+local L,r,full={},{}
 for _,d in ipairs(pg:GetDescendants()) do
 if d:IsA("TextLabel") and d.Text~="" and not d:IsDescendantOf(gui) and vis(d) then
 local t=d.Text
-if d.AbsolutePosition.Y<110 and t:match("^[%d,%.]+[KMBkmb]?$") then L[#L+1]=d
-elseif not luck and t:lower():find("luck") then luck=t
-elseif not cool and t:match("^%d+/%d+$") then cool=t
+if d.AbsolutePosition.Y<130 and t:match("^[%d,%.]+[KMBTkmbt]?$") then L[#L+1]=d
+elseif not r.l and t:lower():find("luck") then r.l=d
+elseif not r.c and t:match("^%d+/%d+$") then r.c=d
 elseif t:lower():find("cooler full") then full=true end
 end
 end
 table.sort(L,function(a,b) return a.AbsolutePosition.X<b.AbsolutePosition.X end)
-return {g=L[1] and L[1].Text,m=L[2] and L[2].Text,l=luck,c=cool,f=full}
+for _,d in ipairs(L) do
+local x=hue(d)
+if x and x>0.08 and x<0.19 then r.g=r.g or d elseif x and x>0.7 and x<0.96 then r.m=r.m or d end
 end
-local fps,acc,fr,lm,hud=60,0,0,-9,{}
+r.f=full
+return r
+end
+local function fm(t)
+local n=tonumber((tostring(t):gsub(",","")))
+if n and n>=1000 and n==math.floor(n) then return (tostring(n):reverse():gsub("(%d%d%d)","%1,"):reverse():gsub("^,","")) end
+return tostring(t)
+end
+local fps,acc,fr,lm=60,0,0,-9
+local function vt(k,d)
+local p=picks[k] or d
+return (p and p.Parent) and p.Text or "?"
+end
 local function refreshInfo()
 local s=AF.get()
-if os.clock()-lm>2 then lm=os.clock() hud=fromHud() end
-local g,m,l=fromStats()
-info.Gold.Text=fm(g or hud.g or "?")
-info.Permata.Text=fm(m or hud.m or "?")
-info.Luck.Text=fm(l or hud.l or "?")
-info.Cooler.Text=hud.f and "PENUH" or fm(hud.c or "?")
-info.Cooler.TextColor3=hud.f and Color3.fromRGB(255,110,110) or AC
+if os.clock()-lm>2 then
+lm=os.clock() hud=scanHud()
+for k,p in pairs(saved) do if not (picks[k] and picks[k].Parent) then picks[k]=resolve(p) end end
+end
+info.Gold.Text=fm(vt("g",hud.g))
+info.Permata.Text=fm(vt("m",hud.m))
+info.Luck.Text=vt("l",hud.l)
+info.Cooler.Text=hud.f and "PENUH" or vt("c",hud.c)
+info.Cooler.TextColor3=hud.f and RGB(255,110,110) or AC
 info.Status.Text=s.on and (s.gauge and "Menangkap" or "Menunggu") or "OFF"
 local u=math.floor(os.clock()-s.t0)
 info.Uptime.Text=string.format("%d:%02d:%02d",math.floor(u/3600),math.floor(u%3600/60),u%60)
@@ -675,13 +689,12 @@ info.FPS.Text=tostring(fps)
 local ok,p=pcall(function() return math.floor(lp:GetNetworkPing()*1000) end)
 info.Ping.Text=ok and (p.." ms") or "?"
 end
-
 local function refresh()
 local on=AF.get().on
 btn.ImageColor3=body.Visible and WH or M.COLOR
 btn.ImageTransparency=on and 0 or 0.6
 lab.Text=on and "ON" or "OFF"
-lab.TextColor3=on and Color3.fromRGB(120,255,160) or Color3.fromRGB(255,120,120)
+lab.TextColor3=on and RGB(120,255,160) or RGB(255,120,120)
 end
 cn(RS.Heartbeat,function(dt)
 acc=acc+dt fr=fr+1
@@ -694,16 +707,22 @@ pcall(refreshInfo)
 end
 end
 end)
-
 local function toggle()
 local o=not body.Visible
 body.Visible=o lab.Visible=not o
-root.Size=o and UDim2.fromOffset(W*K,H*K) or UDim2.fromOffset(S,S)
+root.Size=o and O(W*K,H*K) or O(SZ(),SZ())
 refresh()
 if o then pcall(refreshInfo) end
 end
-local mn=mk("TextButton",{Size=UDim2.fromOffset(30,24),Position=UDim2.new(1,-34,0,(h-24)/2),BackgroundTransparency=1,Text="-",Font=E.Font.GothamBold,TextSize=22,TextColor3=DIM},tb)
+local mn=mk("TextButton",{Size=O(30,24),Position=U(1,-34,0,(h-24)/2),BackgroundTransparency=1,Text="-",Font=FB,TextSize=22,TextColor3=DIM},tb)
 mn.Activated:Connect(toggle)
+applyScale=function()
+K=C.MENU
+sc.Scale=K
+btn.Size=O(SZ(),SZ())
+lab.Size=O(SZ()+16,12) lab.Position=U(0,-8,0,SZ()+2)
+root.Size=body.Visible and O(W*K,H*K) or O(SZ(),SZ())
+end
 show("Profil")
 dragify(tb,root)
 dragify(btn,root,toggle)
