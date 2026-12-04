@@ -68,6 +68,7 @@ do
 		HIDE_CURSOR = true,
 		KEY = E.KeyCode.K, -- tombol ON/OFF di keyboard (nil = tidak ada)
 		AFK = true,
+		LABEL = true,
 		MENU = 0.9, -- ukuran menu (0.6-1.4), bisa diubah juga dari menu
 		AFK_MIN = 40, AFK_MAX = 90,
 		REJOIN = true, REJOIN_FILE = "autofish_all.lua",
@@ -442,12 +443,22 @@ do
 				end
 			end
 		end
-		local lastErr
+
+		local function applyAll()
+			applyCursor()
+			pcall(function() status.Visible = C.LABEL end)
+		end
+		local lastErr, lastCur = nil, 0
 		cn(RS.Heartbeat, function(dt)
 			local ok, e = pcall(step, dt)
 			if not ok and e ~= lastErr then
 				lastErr = e
 				log("ERROR:", e)
+			end
+			lastCur = lastCur + dt
+			if lastCur > 1 then
+				lastCur = 0
+				pcall(applyAll)
 			end
 		end)
 
@@ -520,11 +531,16 @@ do
 		end)
 
 		-- api used by the menu
-		env.AF = {C = C, set = setEnabled, apply = applyCursor, rejoin = rejoin, kill = env.AUTOFISH_KILL, log = log, status = status,
+		env.AF = {C = C, set = setEnabled, apply = applyAll, rejoin = rejoin, kill = env.AUTOFISH_KILL, log = log, status = status,
 			get = function()
 				return {on = enabled, gauge = hadGauge, taps = taps, rounds = rounds, hits = hits, t0 = t0}
 		end}
+		applyAll()
 		forceRelease()
+		task.delay(2, function()
+			if dead then return end
+			log("siap | kursor " .. (UIS.MouseIconEnabled and "TERLIHAT" or "tersembunyi") .. " | AFK " .. (C.AFK and "on" or "off") .. " | rejoin " .. (C.REJOIN and "on" or "off"))
+		end)
 	end)
 	if not okMain then log("ERROR FATAL:", errMain) end
 end
@@ -858,6 +874,7 @@ LP77t18ARxGfDevvhFsAAAAASUVORK5CYII=
 			end)
 			r()
 			sync[#sync + 1] = r
+			pcall(function() set(get()) end)
 		end
 
 		local function stp(P, label, key, d, lo, hi, fmt, fn)
@@ -927,7 +944,7 @@ LP77t18ARxGfDevvhFsAAAAASUVORK5CYII=
 		sw(P2, "Script (ON/OFF)", function() return AF.get().on end, function(v) AF.set(v) end)
 		sw(P2, "Auto-tap PERFECT", function() return C.TAP end, function(v) C.TAP = v end)
 		sw(P2, "Auto start fishing", function() return C.AUTO_START end, function(v) C.AUTO_START = v end)
-		sw(P2, "Auto recast (macet)", function() return C.RECAST > 0 end, function(v) C.RECAST = v and 45 or 0 end)
+		sw(P2, "Auto recast (macet)", function() return C.RECAST > 0 end, function(v) if v ~= (C.RECAST > 0) then C.RECAST = v and 45 or 0 end end)
 		sw(P2, "Balik arah kemudi", function() return C.INVERT end, function(v) C.INVERT = v end)
 		head(P2, "Kalibrasi")
 		stp(P2, "Tap lead (detik)", "TAP_LEAD", 0.005, 0, 0.15, "%.3f")
@@ -941,7 +958,10 @@ LP77t18ARxGfDevvhFsAAAAASUVORK5CYII=
 		end)
 		sw(P2, "Anti-AFK", function() return C.AFK end, function(v) C.AFK = v end)
 		sw(P2, "Auto rejoin", function() return C.REJOIN end, function(v) C.REJOIN = v end)
-		sw(P2, "Label status", function() return AF.status.Visible end, function(v) AF.status.Visible = v end)
+		sw(P2, "Label status", function() return C.LABEL end, function(v)
+			C.LABEL = v
+			AF.apply()
+		end)
 		act(P2, "Pindah server", "Rejoin", function() AF.rejoin() end)
 		act(P2, "Matikan script", "Tutup", function() AF.kill() end)
 
@@ -1182,7 +1202,10 @@ LP77t18ARxGfDevvhFsAAAAASUVORK5CYII=
 			lab.Visible = not o
 			root.Size = o and O(W * K, H * K) or O(SZ(), SZ())
 			refresh()
-			if o then pcall(refreshInfo) end
+			if o then
+				for _, f in ipairs(sync) do f() end
+				pcall(refreshInfo)
+			end
 		end
 		local mn = mk("TextButton", {
 			Size = O(30, 24),
