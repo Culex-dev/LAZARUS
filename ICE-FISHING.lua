@@ -1,14 +1,22 @@
 --[[
-	CULEX AUTOFISH  v2.2
+	CULEX AUTOFISH  v2.3
 
 	auto reel + auto tap for the orange/white bar minigame, with a small
 	hub-style menu (profile / automatically / info).
+
+	v2.3
+	  - auto tap, auto start fishing, auto recast jadi satu: semuanya ikut
+	    tombol "Script (ON/OFF)"
+	  - "Balik arah kemudi" dihapus dari menu
+	  - titik tap bisa diatur sendiri: Automatically > Titik tap > Atur,
+	    lalu tap di layar. tersimpan di autofish_tap.txt
+	  - bug tap nyasar ke tombol kiri (Stop Fishing / hotbar) diperbaiki:
+	    kursor selalu dikembalikan ke titik tap setelah klik tombol GUI
 
 	usage
 	  - run this file once. it saves itself as autofish_all.lua so the
 	    rejoin hook can bring it back after a disconnect
 	  - K toggles on/off, the logo opens the menu
-	  - tweak the values under "settings" below, then run it again
 ]]
 
 local SRC = [==[
@@ -61,8 +69,9 @@ do
 		TAP_LEAD = 0.03, -- naikkan jika tap telat
 		TAP_CD = 0.12,
 		RESCAN = 0.1,
-		INVERT = false, -- true jika arah terbalik
-		SAFE_X = 0.55, SAFE_Y = 0.62,
+		INVERT = false,
+		SAFE_X = 0.5, SAFE_Y = 0.5, -- titik tap (rasio layar), diatur dari menu
+		TAP_FILE = "autofish_tap.txt",
 		AUTO_START = true, START_WAIT = 2.5, START_RETRY = 4,
 		RECAST = 45, STUCK = 8,
 		HIDE_CURSOR = true,
@@ -73,6 +82,17 @@ do
 		AFK_MIN = 40, AFK_MAX = 90,
 		REJOIN = true, REJOIN_FILE = "autofish_all.lua",
 	}
+
+	-- load saved tap point
+	pcall(function()
+		if typeof(isfile) == "function" and isfile(C.TAP_FILE) then
+			local a, b = readfile(C.TAP_FILE):match("([%d%.]+),([%d%.]+)")
+			a, b = tonumber(a), tonumber(b)
+			if a and b and a > 0 and a < 1 and b > 0 and b < 1 then
+				C.SAFE_X, C.SAFE_Y = a, b
+			end
+		end
+	end)
 
 	-- on-screen status label (errors end up here too)
 	local gui, status
@@ -116,6 +136,7 @@ do
 		local lastOY, lastWY, oPrev, wPrev, wVel, lastRise = 0, 0, 0, 0, 0, 0
 		local holdStart, lastMouse, lastTap, lastInj = 0, 0, 0, 0
 		local tapped, tapBusy, prevRel = false, false, nil
+		local atSafe = false -- kursor sedang di titik tap?
 		local origIcon = UIS.MouseIconEnabled
 		local taps, rounds, hits, t0 = 0, 0, 0, os.clock()
 		rootMiss = 0
@@ -156,12 +177,13 @@ do
 			return vp.X * C.SAFE_X, vp.Y * C.SAFE_Y
 		end
 
-		-- input: every click lands on the safe point, never on a HUD button
+		-- input: every click lands on the tap point, never on a HUD button
 		local function pressDown()
 			lastInj = os.clock()
 			local x, y = safePt()
-			if typeof(mousemoveabs) == "function" and os.clock() - lastMouse > 0.5 then
+			if typeof(mousemoveabs) == "function" and (not atSafe or os.clock() - lastMouse > 0.5) then
 				lastMouse = os.clock()
+				atSafe = true
 				pcall(mousemoveabs, x, y)
 			end
 			if typeof(mouse1press) == "function" and typeof(mouse1release) == "function" then
@@ -234,6 +256,7 @@ do
 
 		local function clickGui(o)
 			forceRelease()
+			atSafe = false -- kursor akan pindah ke tombol, nanti dikembalikan
 			if typeof(firesignal) == "function" and o:IsA("GuiButton") then
 				if pcall(function()
 					firesignal(o.MouseButton1Down)
@@ -252,6 +275,14 @@ do
 				task.wait(0.06)
 				VIM:SendMouseButtonEvent(x, y, 0, false, game, 1)
 			end)
+			-- balikin kursor ke titik tap supaya tap berikutnya tidak kena tombol
+			local sx, sy = safePt()
+			if typeof(mousemoveabs) == "function" then
+				task.wait(0.05)
+				pcall(mousemoveabs, sx, sy)
+				atSafe = true
+				lastMouse = os.clock()
+			end
 		end
 
 		local function startFishing()
@@ -636,7 +667,7 @@ LP77t18ARxGfDevvhFsAAAAASUVORK5CYII=
 			RGB(150, 160, 180)
 
 		local function isIn(i)
-			return i.UserInputType == E.UserInputType.MouseButton1 or i.UserInputType == E.UserInputType.Touch
+			return i.UserInputType == E.UserInputType.MouseButton1 or i.UserInputType == E.UserInputType.MouseButton1 or i.UserInputType == E.UserInputType.Touch
 		end
 
 		local function dragify(h, t, tap)
@@ -748,7 +779,7 @@ LP77t18ARxGfDevvhFsAAAAASUVORK5CYII=
 		lbl(tb, {
 			Position = O(6, 0),
 			Size = U(1, -40, 1, 0),
-			Text = "CULEX AUTOFISH  [v2.2]",
+			Text = "CULEX AUTOFISH  [v2.3]",
 			Font = FB,
 			TextSize = 14,
 			TextColor3 = AC
@@ -938,14 +969,57 @@ LP77t18ARxGfDevvhFsAAAAASUVORK5CYII=
 		lbl(pc, {Position = O(96, 6), Size = U(1, -100, 1, -10), Font = FC, TextSize = 12, TextYAlignment = E.TextYAlignment.Top,
 			Text = string.format("%s\n@%s\nID    : %d\nUmur  : %d hari\nExec  : %s\nDevice: %s", lp.DisplayName, lp.Name, lp.UserId, lp.AccountAge, tostring(ex), (UIS.TouchEnabled and not UIS.KeyboardEnabled) and "Mobile" or "PC")})
 
+		-- titik tap: penanda + pemilih
+		local marker = mk("Frame", {
+			Size = O(18, 18),
+			AnchorPoint = V2(0.5, 0.5),
+			BackgroundColor3 = RGB(255, 60, 60),
+			BackgroundTransparency = 0.15,
+			BorderSizePixel = 0,
+			Active = false,
+			Visible = false,
+			ZIndex = 10
+		}, gui)
+		rnd(marker, 9)
+		mk("UIStroke", {Color = WH, Thickness = 2}, marker)
+		local markTok = 0
+
+		local function showMarker()
+			local cam = workspace.CurrentCamera
+			local vp = cam and cam.ViewportSize or V2(1920, 1080)
+			marker.Position = O(vp.X * C.SAFE_X, vp.Y * C.SAFE_Y)
+			marker.Visible = true
+			markTok = markTok + 1
+			local my = markTok
+			task.delay(2.5, function()
+				if my == markTok then marker.Visible = false end
+			end)
+		end
+
+		local pickingTap = false
+		cn(UIS.InputBegan, function(i)
+			if not pickingTap or not isIn(i) then return end
+			pickingTap = false
+			local cam = workspace.CurrentCamera
+			local vp = cam and cam.ViewportSize or V2(1920, 1080)
+			local x = math.clamp(i.Position.X / vp.X, 0.02, 0.98)
+			local y = math.clamp((i.Position.Y + GS:GetGuiInset().Y) / vp.Y, 0.02, 0.98)
+			C.SAFE_X, C.SAFE_Y = x, y
+			pcall(function() writefile(C.TAP_FILE, string.format("%.4f,%.4f", x, y)) end)
+			showMarker()
+			AF.log(string.format("titik tap disimpan (%.0f%%, %.0f%%)", x * 100, y * 100))
+		end)
+
 		-- automatically
 		local P2 = newPage("Automatically")
 		head(P2, "Auto Fish")
+		-- satu tombol: reel + auto tap + auto start + auto recast
 		sw(P2, "Script (ON/OFF)", function() return AF.get().on end, function(v) AF.set(v) end)
-		sw(P2, "Auto-tap PERFECT", function() return C.TAP end, function(v) C.TAP = v end)
-		sw(P2, "Auto start fishing", function() return C.AUTO_START end, function(v) C.AUTO_START = v end)
-		sw(P2, "Auto recast (macet)", function() return C.RECAST > 0 end, function(v) if v ~= (C.RECAST > 0) then C.RECAST = v and 45 or 0 end end)
-		sw(P2, "Balik arah kemudi", function() return C.INVERT end, function(v) C.INVERT = v end)
+		act(P2, "Titik tap", "Atur", function()
+			pickingTap = true
+			AF.log("tap di layar untuk titik tap...")
+		end)
+		act(P2, "Lihat titik tap", "Lihat", showMarker)
 		head(P2, "Kalibrasi")
 		stp(P2, "Tap lead (detik)", "TAP_LEAD", 0.005, 0, 0.15, "%.3f")
 		stp(P2, "Kemudi lead (detik)", "LEAD", 0.01, 0, 0.2, "%.2f")
@@ -1108,7 +1182,7 @@ LP77t18ARxGfDevvhFsAAAAASUVORK5CYII=
 		local hud = {}
 
 		local function scanHud()
-			local L, r, full = {}, {}
+			local L, r, full = {}, {}, nil
 			for _, d in ipairs(pg:GetDescendants()) do
 				if d:IsA("TextLabel") and d.Text ~= "" and not d:IsDescendantOf(gui) and vis(d) then
 					local t = d.Text
