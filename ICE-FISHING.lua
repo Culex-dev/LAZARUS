@@ -1,14 +1,15 @@
 --[[
-	CULEX AUTOFISH  v2.4
+	CULEX AUTOFISH  v2.5
 
 	auto reel + auto tap for the orange/white bar minigame, with a small
 	hub-style menu (profile / automatically / info).
 
-	v2.4
-	  - geser tap X/Y (px) buat koreksi kalau klik meleset dari titik
-	  - tombol "Tes tap": klik asli di titik tap, titik merah = tujuan,
-	    titik biru = posisi klik yang diterima game
-	  - tombol Atur / Lihat / Tes berubah warna selama aktif
+	v2.5
+	  - klik otomatis dikoreksi sendiri: script ngukur selisih antara titik
+	    tujuan dan posisi klik yang diterima game, lalu menggesernya (kasus
+	    klik mendarat ~59 px di atas titik). tersimpan di autofish_cal.txt
+	  - tombol Lihat / Tes / Geser tap dihapus. sisa tombol Atur (oranye
+	    selama nunggu tap di layar)
 
 	v2.3
 	  - auto tap, auto start fishing, auto recast jadi satu: semuanya ikut
@@ -77,7 +78,7 @@ do
 		RESCAN = 0.1,
 		INVERT = false,
 		SAFE_X = 0.5, SAFE_Y = 0.5, -- titik tap (rasio layar), diatur dari menu
-		TAP_DX = 0, TAP_DY = 0, -- koreksi posisi klik (piksel)
+		CAL_X = 0, CAL_Y = 0, CAL_FILE = "autofish_cal.txt", -- koreksi klik, dipelajari otomatis
 		TAP_FILE = "autofish_tap.txt",
 		AUTO_START = true, START_WAIT = 2.5, START_RETRY = 4,
 		RECAST = 45, STUCK = 8,
@@ -97,7 +98,17 @@ do
 			for v in readfile(C.TAP_FILE):gmatch("[%-%d%.]+") do n[#n + 1] = tonumber(v) end
 			if n[1] and n[2] and n[1] > 0 and n[1] < 1 and n[2] > 0 and n[2] < 1 then
 				C.SAFE_X, C.SAFE_Y = n[1], n[2]
-				C.TAP_DX, C.TAP_DY = n[3] or 0, n[4] or 0
+			end
+		end
+	end)
+
+	-- load learned click correction
+	pcall(function()
+		if typeof(isfile) == "function" and isfile(C.CAL_FILE) then
+			local a, b = readfile(C.CAL_FILE):match("(-?[%d%.]+),(-?[%d%.]+)")
+			a, b = tonumber(a), tonumber(b)
+			if a and b and math.abs(a) <= 200 and math.abs(b) <= 200 then
+				C.CAL_X, C.CAL_Y = a, b
 			end
 		end
 	end)
@@ -144,7 +155,8 @@ do
 		local lastOY, lastWY, oPrev, wPrev, wVel, lastRise = 0, 0, 0, 0, 0, 0
 		local holdStart, lastMouse, lastTap, lastInj = 0, 0, 0, 0
 		local tapped, tapBusy, prevRel = false, false, nil
-		local atSafe = false -- kursor sedang di titik tap?
+		local atSafe = false
+		local lastCmd = nil -- klik terakhir yang kita perintahkan (buat belajar koreksi)
 		local origIcon = UIS.MouseIconEnabled
 		local taps, rounds, hits, t0 = 0, 0, 0, os.clock()
 		rootMiss = 0
@@ -182,14 +194,29 @@ do
 		local function safePt()
 			local cam = workspace.CurrentCamera
 			local vp = cam and cam.ViewportSize or V2(1920, 1080)
-			return vp.X * C.SAFE_X + C.TAP_DX, vp.Y * C.SAFE_Y + C.TAP_DY
+			return vp.X * C.SAFE_X + C.CAL_X, vp.Y * C.SAFE_Y + C.CAL_Y
 		end
+
+		-- belajar otomatis: bandingkan titik perintah dengan klik yang diterima game
+		cn(UIS.InputBegan, function(i)
+			if dead or not lastCmd or i.UserInputType ~= E.UserInputType.MouseButton1 then return end
+			local c = lastCmd
+			if os.clock() - c.t > 0.25 then return end
+			lastCmd = nil
+			local ex = i.Position.X - c.x
+			local ey = i.Position.Y + GS:GetGuiInset().Y - c.y
+			if (math.abs(ex) < 3 and math.abs(ey) < 3) or math.abs(ex) > 200 or math.abs(ey) > 200 then return end
+			C.CAL_X = math.clamp(C.CAL_X - ex, -200, 200)
+			C.CAL_Y = math.clamp(C.CAL_Y - ey, -200, 200)
+			pcall(function() writefile(C.CAL_FILE, string.format("%.1f,%.1f", C.CAL_X, C.CAL_Y)) end)
+		end)
 
 		-- input: every click lands on the tap point, never on a HUD button
 		local function pressDown()
 			lastInj = os.clock()
 			local x, y = safePt()
-			if typeof(mousemoveabs) == "function" and (not atSafe or os.clock() - lastMouse > 0.5) then
+			lastCmd = {x = x, y = y, t = os.clock()}
+			if typeof(mousemoveabs) == "function" then
 				lastMouse = os.clock()
 				atSafe = true
 				pcall(mousemoveabs, x, y)
@@ -265,6 +292,7 @@ do
 		local function clickGui(o)
 			forceRelease()
 			atSafe = false -- kursor akan pindah ke tombol, nanti dikembalikan
+			lastCmd = nil
 			if typeof(firesignal) == "function" and o:IsA("GuiButton") then
 				if pcall(function()
 					firesignal(o.MouseButton1Down)
@@ -787,7 +815,7 @@ LP77t18ARxGfDevvhFsAAAAASUVORK5CYII=
 		lbl(tb, {
 			Position = O(6, 0),
 			Size = U(1, -40, 1, 0),
-			Text = "CULEX AUTOFISH  [v2.4]",
+			Text = "CULEX AUTOFISH  [v2.5]",
 			Font = FB,
 			TextSize = 14,
 			TextColor3 = AC
@@ -986,77 +1014,29 @@ LP77t18ARxGfDevvhFsAAAAASUVORK5CYII=
 		lbl(pc, {Position = O(96, 6), Size = U(1, -100, 1, -10), Font = FC, TextSize = 12, TextYAlignment = E.TextYAlignment.Top,
 			Text = string.format("%s\n@%s\nID    : %d\nUmur  : %d hari\nExec  : %s\nDevice: %s", lp.DisplayName, lp.Name, lp.UserId, lp.AccountAge, tostring(ex), (UIS.TouchEnabled and not UIS.KeyboardEnabled) and "Mobile" or "PC")})
 
-		-- titik tap: penanda + pemilih
-		local function dot(col)
-			local m = mk("Frame", {
-				Size = O(18, 18),
-				AnchorPoint = V2(0.5, 0.5),
-				BackgroundColor3 = col,
-				BackgroundTransparency = 0.15,
-				BorderSizePixel = 0,
-				Active = false,
-				Visible = false,
-				ZIndex = 10
-			}, gui)
-			rnd(m, 9)
-			mk("UIStroke", {Color = WH, Thickness = 2}, m)
-			return m
-		end
-		local marker = dot(RGB(255, 60, 60)) -- tujuan klik
-		local marker2 = dot(RGB(60, 140, 255)) -- posisi klik yang diterima game (tes)
-		local markTok = 0
-		local lhBtn, atBtn, pickingTap = nil, nil, false
-
-		local function paint(b, on, txtOn, txtOff, col)
-			if not b then return end
-			b:SetAttribute("hold", on)
-			b.BackgroundColor3 = on and (col or RGB(30, 150, 85)) or AC
-			b.Text = on and txtOn or txtOff
-		end
-
-		local function tapPt()
-			local cam = workspace.CurrentCamera
-			local vp = cam and cam.ViewportSize or V2(1920, 1080)
-			return vp.X * C.SAFE_X + C.TAP_DX, vp.Y * C.SAFE_Y + C.TAP_DY
-		end
-
-		local function saveTap()
-			pcall(function()
-				writefile(C.TAP_FILE, string.format("%.4f,%.4f,%d,%d", C.SAFE_X, C.SAFE_Y, math.floor(C.TAP_DX + 0.5), math.floor(C.TAP_DY + 0.5)))
-			end)
-		end
-
-		local function showMarker()
-			local x, y = tapPt()
-			marker.Position = O(x, y)
-			marker.Visible = true
-			paint(lhBtn, true, "Tampil", "Lihat")
-			markTok = markTok + 1
-			local my = markTok
-			task.delay(2.5, function()
-				if my == markTok then
-					marker.Visible = false
-					marker2.Visible = false
-					paint(lhBtn, false, "Tampil", "Lihat")
-				end
-			end)
-		end
+		-- titik tap: tekan "Atur", lalu tap di layar
+		local pickingTap, atBtn = false, nil
 
 		local function pickState(on)
 			pickingTap = on
-			paint(atBtn, on, "Tap...", "Atur", RGB(255, 150, 0))
+			if atBtn then
+				atBtn:SetAttribute("hold", on)
+				atBtn.BackgroundColor3 = on and RGB(255, 150, 0) or AC
+				atBtn.Text = on and "Tap..." or "Atur"
+			end
 		end
 
 		cn(UIS.InputBegan, function(i)
-			if not pickingTap or not isIn(i) then return end
+			if not pickingTap then return end
+			local okType = i.UserInputType == E.UserInputType.Touch or (not UIS.TouchEnabled and i.UserInputType == E.UserInputType.MouseButton1)
+			if not okType then return end
 			pickState(false)
 			local cam = workspace.CurrentCamera
 			local vp = cam and cam.ViewportSize or V2(1920, 1080)
 			local x = math.clamp(i.Position.X / vp.X, 0.02, 0.98)
 			local y = math.clamp((i.Position.Y + GS:GetGuiInset().Y) / vp.Y, 0.02, 0.98)
 			C.SAFE_X, C.SAFE_Y = x, y
-			saveTap()
-			showMarker()
+			pcall(function() writefile(C.TAP_FILE, string.format("%.4f,%.4f", x, y)) end)
 			AF.log(string.format("titik tap disimpan (%.0f%%, %.0f%%)", x * 100, y * 100))
 		end)
 
@@ -1074,41 +1054,6 @@ LP77t18ARxGfDevvhFsAAAAASUVORK5CYII=
 				AF.log("tap di layar untuk titik tap...")
 			end
 		end)
-		lhBtn = act(P2, "Lihat titik tap", "Lihat", showMarker)
-		local testBtn
-		testBtn = act(P2, "Tes tap (klik asli)", "Tes", function()
-			paint(testBtn, true, "Tes...", "Tes", RGB(255, 150, 0))
-			showMarker()
-			local x, y = tapPt()
-			local got
-			local c = UIS.InputBegan:Connect(function(i)
-				if i.UserInputType == E.UserInputType.MouseButton1 and not got then got = i.Position end
-			end)
-			if typeof(mousemoveabs) == "function" then pcall(mousemoveabs, x, y) end
-			task.wait(0.1)
-			if typeof(mouse1press) == "function" and typeof(mouse1release) == "function" then
-				pcall(mouse1press)
-				task.wait(0.06)
-				pcall(mouse1release)
-			else
-				pcall(function() VIM:SendMouseButtonEvent(x, y, 0, true, game, 1) end)
-				task.wait(0.06)
-				pcall(function() VIM:SendMouseButtonEvent(x, y, 0, false, game, 1) end)
-			end
-			task.wait(0.15)
-			c:Disconnect()
-			if got then
-				local gx, gy = got.X, got.Y + GS:GetGuiInset().Y
-				marker2.Position = O(gx, gy)
-				marker2.Visible = true
-				AF.log(string.format("tes: tujuan %.0f,%.0f | terbaca %.0f,%.0f", x, y, gx, gy))
-			else
-				AF.log("tes: klik tidak terbaca oleh game")
-			end
-			paint(testBtn, false, "Tes", "Tes")
-		end)
-		stp(P2, "Geser tap X (px)", "TAP_DX", 5, -400, 400, "%.0f", function() saveTap() showMarker() end)
-		stp(P2, "Geser tap Y (px)", "TAP_DY", 5, -400, 400, "%.0f", function() saveTap() showMarker() end)
 		head(P2, "Kalibrasi")
 		stp(P2, "Tap lead (detik)", "TAP_LEAD", 0.005, 0, 0.15, "%.3f")
 		stp(P2, "Kemudi lead (detik)", "LEAD", 0.01, 0, 0.2, "%.2f")
