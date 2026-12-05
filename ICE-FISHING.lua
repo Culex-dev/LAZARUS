@@ -1,30 +1,14 @@
 --[[
-	CULEX AUTOFISH  v2.6
+	CULEX AUTOFISH  v2.2
 
 	auto reel + auto tap for the orange/white bar minigame, with a small
 	hub-style menu (profile / automatically / info).
-
-	v2.6
-	  - pembelajar otomatis v2.5 dibuang (bikin koreksi lari ke batas dan
-	    klik jadi nggak ngefek). diganti koreksi tetap: perintah klik
-	    digeser 59 px ke bawah karena di emulator ini klik mendarat ~59 px
-	    di atas titik. ubah C.TAP_OFF_Y kalau perlu
-	  - kursor diparkir di titik tap begitu gauge muncul, jadi klik
-	    pertama nggak mendarat di posisi lama
-
-	v2.3
-	  - auto tap, auto start fishing, auto recast jadi satu: semuanya ikut
-	    tombol "Script (ON/OFF)"
-	  - "Balik arah kemudi" dihapus dari menu
-	  - titik tap bisa diatur sendiri: Automatically > Titik tap > Atur,
-	    lalu tap di layar. tersimpan di autofish_tap.txt
-	  - bug tap nyasar ke tombol kiri (Stop Fishing / hotbar) diperbaiki:
-	    kursor selalu dikembalikan ke titik tap setelah klik tombol GUI
 
 	usage
 	  - run this file once. it saves itself as autofish_all.lua so the
 	    rejoin hook can bring it back after a disconnect
 	  - K toggles on/off, the logo opens the menu
+	  - tweak the values under "settings" below, then run it again
 ]]
 
 local SRC = [==[
@@ -77,10 +61,9 @@ do
 		TAP_LEAD = 0.03, -- naikkan jika tap telat
 		TAP_CD = 0.12,
 		RESCAN = 0.1,
-		INVERT = false,
-		SAFE_X = 0.5, SAFE_Y = 0.5, -- titik tap (rasio layar), diatur dari menu
-		TAP_OFF_X = 0, TAP_OFF_Y = 59, -- klik mendarat ~59 px di atas titik, jadi perintah digeser turun
-		TAP_FILE = "autofish_tap.txt",
+		INVERT = false, -- true jika arah terbalik
+		TAP_AREAS = {{0.032, 0.951}, {0.972, 0.937}}, -- area klik (rasio layar): sudut kiri-bawah & kanan-bawah
+		VCLICK = false, -- true = klik lewat VIM, kursor executor tidak dipakai
 		AUTO_START = true, START_WAIT = 2.5, START_RETRY = 4,
 		RECAST = 45, STUCK = 8,
 		HIDE_CURSOR = true,
@@ -91,17 +74,6 @@ do
 		AFK_MIN = 40, AFK_MAX = 90,
 		REJOIN = true, REJOIN_FILE = "autofish_all.lua",
 	}
-
-	-- load saved tap point
-	pcall(function()
-		if typeof(isfile) == "function" and isfile(C.TAP_FILE) then
-			local n = {}
-			for v in readfile(C.TAP_FILE):gmatch("[%-%d%.]+") do n[#n + 1] = tonumber(v) end
-			if n[1] and n[2] and n[1] > 0 and n[1] < 1 and n[2] > 0 and n[2] < 1 then
-				C.SAFE_X, C.SAFE_Y = n[1], n[2]
-			end
-		end
-	end)
 
 	-- on-screen status label (errors end up here too)
 	local gui, status
@@ -145,7 +117,6 @@ do
 		local lastOY, lastWY, oPrev, wPrev, wVel, lastRise = 0, 0, 0, 0, 0, 0
 		local holdStart, lastMouse, lastTap, lastInj = 0, 0, 0, 0
 		local tapped, tapBusy, prevRel = false, false, nil
-		local atSafe = false
 		local origIcon = UIS.MouseIconEnabled
 		local taps, rounds, hits, t0 = 0, 0, 0, os.clock()
 		rootMiss = 0
@@ -179,38 +150,45 @@ do
 				UIS.MouseIconEnabled = false
 			end
 		end)
+		local areaI, curX, curY = 1, 0, 0
 
-		local function safePt()
+		local function areaPt()
 			local cam = workspace.CurrentCamera
 			local vp = cam and cam.ViewportSize or V2(1920, 1080)
-			return vp.X * C.SAFE_X + C.TAP_OFF_X, vp.Y * C.SAFE_Y + C.TAP_OFF_Y
+			local a = C.TAP_AREAS[areaI]
+			return vp.X * a[1], vp.Y * a[2]
 		end
 
-		-- input: every click lands on the tap point, never on a HUD button
+		local function safePt() return areaPt() end
+
+		local function pin()
+			if curX > 0 and typeof(mousemoveabs) == "function" then
+				pcall(mousemoveabs, curX, curY)
+			end
+		end
+
+		-- input: clicks only land on the marked areas, the cursor is pinned before every press and release
 		local function pressDown()
 			lastInj = os.clock()
-			local x, y = safePt()
-			if typeof(mousemoveabs) == "function" and (not atSafe or os.clock() - lastMouse > 0.5) then
-				lastMouse = os.clock()
-				atSafe = true
-				pcall(mousemoveabs, x, y)
-			end
-			if typeof(mouse1press) == "function" and typeof(mouse1release) == "function" then
+			areaI = areaI % #C.TAP_AREAS + 1
+			curX, curY = areaPt()
+			if not C.VCLICK and typeof(mouse1press) == "function" and typeof(mouse1release) == "function" then
+				pin()
 				pcall(mouse1press)
 				holdVia = "exec"
 			else
-				pcall(function() VIM:SendMouseButtonEvent(x, y, 0, true, game, 1) end)
+				pcall(function() VIM:SendMouseButtonEvent(curX, curY, 0, true, game, 1) end)
 				holdVia = "vim"
 			end
 		end
 
 		local function pressUp()
 			lastInj = os.clock()
-			local x, y = safePt()
-			if holdVia == "exec" or (holdVia == nil and typeof(mouse1release) == "function") then
+			if holdVia == "exec" or (holdVia == nil and not C.VCLICK and typeof(mouse1release) == "function") then
+				pin()
 				pcall(mouse1release)
 			else
-				pcall(function() VIM:SendMouseButtonEvent(x, y, 0, false, game, 1) end)
+				pcall(function() VIM:SendMouseButtonEvent(curX, curY, 0, false, game, 1) end)
 			end
 		end
 
@@ -265,7 +243,6 @@ do
 
 		local function clickGui(o)
 			forceRelease()
-			atSafe = false -- kursor akan pindah ke tombol, nanti dikembalikan
 			if typeof(firesignal) == "function" and o:IsA("GuiButton") then
 				if pcall(function()
 					firesignal(o.MouseButton1Down)
@@ -284,14 +261,6 @@ do
 				task.wait(0.06)
 				VIM:SendMouseButtonEvent(x, y, 0, false, game, 1)
 			end)
-			-- balikin kursor ke titik tap supaya tap berikutnya tidak kena tombol
-			local sx, sy = safePt()
-			if typeof(mousemoveabs) == "function" then
-				task.wait(0.05)
-				pcall(mousemoveabs, sx, sy)
-				atSafe = true
-				lastMouse = os.clock()
-			end
 		end
 
 		local function startFishing()
@@ -394,561 +363,6 @@ do
 					wPrev = lastWY + wz.AbsoluteSize.Y / 2
 					wVel, lastRise = 0, now
 					tapped, tapBusy, prevRel = false, false, nil
-					pcall(function()
-						if typeof(mousemoveabs) == "function" then
-							local px, py = safePt()
-							mousemoveabs(px, py)
-							atSafe, lastMouse = true, now
-						end
-					end)
-					log("Gauge ditemukan")
-					return
-				end
-				local idle = now - lastSeen
-				if C.AUTO_START and idle >= C.START_WAIT and now - lastStart >= C.START_RETRY then
-					lastStart = now
-					task.spawn(startFishing)
-				end
-				if C.RECAST > 0 and idle >= C.RECAST and now - lastRecast >= C.RECAST then
-					lastRecast = now
-					lastSeen = now
-					task.spawn(recast)
-				end
-				return
-			end
-			lastSeen = now
-			local oY, wY = oz.AbsolutePosition.Y, wz.AbsolutePosition.Y
-			if math.abs(oY - lastOY) > 0.5 or math.abs(wY - lastWY) > 0.5 then
-				lastMoved = now
-				lastOY, lastWY = oY, wY
-			elseif now - lastMoved > C.STUCK then
-				dropGauge("macet")
-				lastMoved = now
-				return
-			end
-			local oH = oz.AbsoluteSize.Y
-			local oC = oY + oH / 2
-			local wC = wY + wz.AbsoluteSize.Y / 2
-			wVel = wVel + ((wC - wPrev) / math.max(dt, 1 / 240) - wVel) * C.SMOOTH
-			if math.abs(oC - oPrev) > math.max(C.JUMP, oH * 0.5) then
-				lastRise = now
-				tapped, prevRel = false, nil
-				hits = hits + 1
-				log("Zona pindah")
-			end
-			oPrev, wPrev = oC, wC
-
-			-- steering
-			local ep = (wC + wVel * C.LEAD) - oC
-			local band = math.max(C.MIN_BAND, oH * C.BAND)
-			local up, down = ep > band, ep < -band
-			if C.INVERT then up, down = down, up end
-			if not tapBusy then
-				if up then
-					setHold(true)
-				elseif down then
-					setHold(false)
-				end
-			end
-
-			-- auto-tap
-			if C.TAP then
-				local rel = (wC + wVel * C.TAP_LEAD) - oC
-				local tb = math.max(C.TAP_MIN, oH * C.TAP_RATIO)
-				local crossed = prevRel ~= nil and prevRel * rel <= 0
-				prevRel = rel
-				local inside = math.abs(wC - oC) <= oH / 2
-				if inside and (math.abs(rel) <= tb or crossed) and not tapped and not tapBusy and now - lastTap >= C.TAP_CD then
-					tapped, lastTap, tapBusy = true, now, true
-					taps = taps + 1
-					task.spawn(function()
-						if holding then
-							pressUp()
-							task.wait(0.02)
-							pressDown()
-						else
-							pressDown()
-							task.wait(0.03)
-							pressUp()
-						end
-						tapBusy = false
-					end)
-				elseif math.abs(wC - oC) > oH / 2 + 6 then
-					tapped = false
-				end
-			end
-
-			-- click got swallowed, press again
-			if holding and not C.INVERT then
-				if wVel < -20 then lastRise = now end
-				if (wC - oC) > (oH / 2 + band) and now - holdStart > 0.5 and now - lastRise > 0.5 then
-					log("Klik tak merespons, ulang")
-					forceRelease()
-					holding = true
-					pressDown()
-					holdStart, lastRise = now, now
-				end
-			end
-		end
-
-		local function applyAll()
-			applyCursor()
-			pcall(function() status.Visible = C.LABEL end)
-		end
-		local lastErr, lastCur = nil, 0
-		cn(RS.Heartbeat, function(dt)
-			local ok, e = pcall(step, dt)
-			if not ok and e ~= lastErr then
-				lastErr = e
-				log("ERROR:", e)
-			end
-			lastCur = lastCur + dt
-			if lastCur > 1 then
-				lastCur = 0
-				pcall(applyAll)
-			end
-		end)
-
-		-- anti-afk
-		local function afkPulse()
-			pcall(function()
-				VU:CaptureController()
-				VU:ClickButton2(V2())
-			end)
-			pcall(function()
-				local x, y = safePt()
-				local j = math.random(-4, 4)
-				VIM:SendMouseMoveEvent(x + j, y - j, game)
-			end)
-			pcall(function()
-				VIM:SendKeyEvent(true, E.KeyCode.F13, false, game)
-				task.wait(0.05)
-				VIM:SendKeyEvent(false, E.KeyCode.F13, false, game)
-			end)
-			pcall(function()
-				local cam = workspace.CurrentCamera
-				local cf = cam and cam.CFrame or CFrame.new()
-				VU:CaptureController()
-				VU:Button2Down(V2(0, 0), cf)
-				task.wait(0.1)
-				VU:Button2Up(V2(0, 0), cf)
-			end)
-		end
-		cn(lp.Idled, function() task.spawn(afkPulse) end)
-		task.spawn(function()
-			while not dead do
-				task.wait(math.random(C.AFK_MIN, C.AFK_MAX))
-				if dead then break end
-				if C.AFK then afkPulse() end
-			end
-		end)
-
-		-- auto rejoin
-		local rejoining = false
-
-		local function rejoin()
-			if dead or rejoining or not C.REJOIN then return end
-			rejoining = true
-			log("Terputus, rejoin...")
-			local q = queue_on_teleport or (syn and syn.queue_on_teleport) or (fluxus and fluxus.queue_on_teleport)
-			if q and typeof(isfile) == "function" and isfile(C.REJOIN_FILE) then
-				pcall(q, 'loadstring(readfile("' .. C.REJOIN_FILE .. '"))()')
-			end
-			task.wait(3)
-			pcall(function() TP:TeleportToPlaceInstance(game.PlaceId, game.JobId, lp) end)
-			task.wait(10)
-			pcall(function() TP:Teleport(game.PlaceId, lp) end)
-			task.wait(15)
-			rejoining = false
-		end
-		task.spawn(function()
-			pcall(function()
-				cn(GS.ErrorMessageChanged, function()
-					local m = GS:GetErrorMessage()
-					if m and m ~= "" then task.spawn(rejoin) end
-				end)
-			end)
-			pcall(function()
-				local g = game:GetService("CoreGui"):WaitForChild("RobloxPromptGui", 15)
-				local ov = g and g:WaitForChild("promptOverlay", 15)
-				if ov then
-					cn(ov.ChildAdded, function(c) if c.Name == "ErrorPrompt" then task.spawn(rejoin) end end)
-				end
-			end)
-		end)
-
-		-- api used by the menu
-		env.AF = {C = C, set = setEnabled, apply = applyAll, rejoin = rejoin, kill = env.AUTOFISH_KILL, log = log, status = status,
-			get = function()
-				return {on = enabled, gauge = hadGauge, taps = taps, rounds = rounds, hits = hits, t0 = t0}
-		end}
-		applyAll()
-		forceRelease()
-		task.delay(2, function()
-			if dead then return end
-			log("siap | kursor " .. (UIS.MouseIconEnabled and "TERLIHAT" or "tersembunyi") .. " | AFK " .. (C.AFK and "on" or "off") .. " | rejoin " .. (C.REJOIN and "on" or "off"))
-		end)
-	end)
-	if not okMain then log("ERROR FATAL:", errMain) end
-end
-
--- ------------------------------------------------------------
--- menu: ui, tabs and hud info
--- ------------------------------------------------------------
-do
-	local AF = env.AF
-	local C = AF.C
-	C.MENU = C.MENU or 0.9
-	local M = {COLOR = C.LOGO_COLOR or Color3.new(0, 0, 0), ASSET = ""}
-	local dead, conns = false, {}
-
-	local function cn(s, f)
-		local c = s:Connect(f)
-		conns[#conns + 1] = c
-		return c
-	end
-	pcall(function()
-		local o = pg:FindFirstChild("AutofishMenu")
-		if o then o:Destroy() end
-	end)
-
-	-- logo (1-bit png, base64)
-	local LOGO = [=[
-iVBORw0KGgoAAAANSUhEUgAAAEgAAABIAQMAAABvIyEEAAAABlBMVEUAAAD///+l2Z/dAAAAAnRSTlMA/1uRIrUAAAHOSURBVHja
-bdIxixQHFAfw37xZd04YvCUcxwirLsQ0pplySSC7BEv9AlaCwtU2YhHM2lhKbFLlW+QDZMIux4kQD4Q0WgyiuOAhq+zheszeWLhN
-IK/6Fa/4/3mP/5+srTf6tT39iqQxqsB2JV1A8gh3JlAhJaV3wJk1okAxRpbbUtZCdoLyNx3njvXm9QrDRKHqC0MTSfURtf3ilkyo
-rd3UiIT1g4qJdGL8IpVUUm7e6FJFB68wSNO18v2btQUM7nYR6F3vIrKFI7ntOu3fS6rd7558OmuYNdn9elTnSqPp22kjD2Y/vGxm
-KLg0XVHE0qiWNQaytMmm9aiqo/+0s6X395+vlY1fpj+5lCtH7Ye3z9omDzO/+8aMkn47JA9ccHuT6sre9xvd9sdGbWGj/eSfCUGS
-X50jtjZH6UWNyy2NQlq0RaUImEEsN3uDtHty5uy/75aHOxH4EeNY6S7mDi0ikbOam0Sj6FSW6jAp7Q5OEknyl2u9nef322jTcXNU
-r3/GK4XCnlR7kC+b5sXncKDQcU54jZW+8FEpDJEZC7WOpjJOklo4HVROH1ZC+5h2awLffs2fcrzm9FDQvefiIR3yrHUelNvtIt80
-LP77t18ARxGfDevvhFsAAAAASUVORK5CYII=
-]=]
-	local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-
-	local function dec(d)
-		d = d:gsub("[^" .. B64 .. "=]", "")
-		local o, b, n = {}, 0, 0
-		for i = 1, #d do
-			local c = d:sub(i, i)
-			if c == "=" then break end
-			b = b * 64 + (B64:find(c, 1, true) - 1)
-			n = n + 6
-			if n >= 8 then
-				n = n - 8
-				local v = 2 ^ n
-				o[#o + 1] = string.char(math.floor(b / v) % 256)
-				b = b % v
-			end
-		end
-		return table.concat(o)
-	end
-
-	local function logoAsset()
-		if M.ASSET ~= "" then return M.ASSET end
-		if typeof(writefile) == "function" and typeof(getcustomasset) == "function" then
-			local ok, r = pcall(function()
-				writefile("autofish_logo2.png", dec(LOGO))
-				return getcustomasset("autofish_logo2.png")
-			end)
-			if ok then return r end
-		end
-	end
-	local okM, errM = pcall(function()
-		local gui = Instance.new("ScreenGui")
-		gui.Name = "AutofishMenu"
-		gui.ResetOnSpawn = false
-		gui.DisplayOrder = 998
-		gui.IgnoreGuiInset = true
-		gui.Parent = pg
-		status = Instance.new("TextButton")
-		status.AutoButtonColor = false
-		status.AnchorPoint = V2(0.5, 0)
-		status.Position = U(0.5, 0, 0, 40)
-		status.Size = O(230, 15)
-		status.BackgroundColor3 = RGB(0, 0, 0)
-		status.BackgroundTransparency = 0.6
-		status.TextColor3 = RGB(255, 255, 255)
-		status.Font = FN
-		status.TextSize = 10
-		status.Text = "Autofish: memuat..."
-		status.Parent = gui
-	end)
-
-	local function setStatus(t)
-		pcall(function() status.Text = "Autofish: " .. tostring(t) end)
-	end
-
-	local function log(...)
-		local p = {}
-		for _, v in ipairs({...}) do p[#p + 1] = tostring(v) end
-		local t = table.concat(p, " ")
-		warn("[Autofish] " .. t)
-		setStatus(t)
-	end
-	local okMain, errMain = pcall(function()
-		local enabled, holding, holdVia = true, false, nil
-		local oz, wz, root, rootMiss, hadGauge
-		local now0 = os.clock()
-		local lastScan, lastSeen, lastStart, lastRecast, lastMoved = 0, now0, 0, 0, now0
-		local lastOY, lastWY, oPrev, wPrev, wVel, lastRise = 0, 0, 0, 0, 0, 0
-		local holdStart, lastMouse, lastTap, lastInj = 0, 0, 0, 0
-		local tapped, tapBusy, prevRel = false, false, nil
-		local atSafe = false
-		local origIcon = UIS.MouseIconEnabled
-		local taps, rounds, hits, t0 = 0, 0, 0, os.clock()
-		rootMiss = 0
-
-		local function isOrange(c)
-			return c.R >= 0.65 and c.G >= 0.2 and c.G <= 0.85 and c.B <= 0.35
-		end
-
-		local function isWhite(c) return c.R >= 0.9 and c.G >= 0.9 and c.B >= 0.9 end
-
-		local function visible(o)
-			local c = o
-			while c and c ~= pg do
-				if c:IsA("GuiObject") and not c.Visible then return false end
-				if c:IsA("ScreenGui") and not c.Enabled then return false end
-				c = c.Parent
-			end
-			return c == pg
-		end
-
-		-- cursor
-		local function applyCursor()
-			if C.HIDE_CURSOR and enabled then
-				if UIS.MouseIconEnabled then UIS.MouseIconEnabled = false end
-			elseif UIS.MouseIconEnabled ~= origIcon then
-				UIS.MouseIconEnabled = origIcon
-			end
-		end
-		cn(UIS:GetPropertyChangedSignal("MouseIconEnabled"), function()
-			if C.HIDE_CURSOR and enabled and UIS.MouseIconEnabled then
-				UIS.MouseIconEnabled = false
-			end
-		end)
-
-		local function safePt()
-			local cam = workspace.CurrentCamera
-			local vp = cam and cam.ViewportSize or V2(1920, 1080)
-			return vp.X * C.SAFE_X + C.TAP_OFF_X, vp.Y * C.SAFE_Y + C.TAP_OFF_Y
-		end
-
-		-- input: every click lands on the tap point, never on a HUD button
-		local function pressDown()
-			lastInj = os.clock()
-			local x, y = safePt()
-			if typeof(mousemoveabs) == "function" and (not atSafe or os.clock() - lastMouse > 0.5) then
-				lastMouse = os.clock()
-				atSafe = true
-				pcall(mousemoveabs, x, y)
-			end
-			if typeof(mouse1press) == "function" and typeof(mouse1release) == "function" then
-				pcall(mouse1press)
-				holdVia = "exec"
-			else
-				pcall(function() VIM:SendMouseButtonEvent(x, y, 0, true, game, 1) end)
-				holdVia = "vim"
-			end
-		end
-
-		local function pressUp()
-			lastInj = os.clock()
-			local x, y = safePt()
-			if holdVia == "exec" or (holdVia == nil and typeof(mouse1release) == "function") then
-				pcall(mouse1release)
-			else
-				pcall(function() VIM:SendMouseButtonEvent(x, y, 0, false, game, 1) end)
-			end
-		end
-
-		local function setHold(s)
-			if s == holding then return end
-			holding = s
-			if s then
-				holdStart = os.clock()
-				pressDown()
-			else
-				pressUp()
-			end
-		end
-
-		local function forceRelease()
-			holding = false
-			pressUp()
-			holdVia = nil
-		end
-		env.AUTOFISH_KILL = function()
-			dead = true
-			pcall(function() if env.AFMENU_KILL then env.AFMENU_KILL() end end)
-			env.AF = nil
-			for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
-			pcall(forceRelease)
-			pcall(function() UIS.MouseIconEnabled = origIcon end)
-			pcall(function() gui:Destroy() end)
-		end
-
-		-- give chat focus back if a synthetic click stole it
-		cn(UIS.TextBoxFocused, function(t)
-			local c
-			c = t.FocusLost:Connect(function(en)
-				c:Disconnect()
-				if not en and not dead and os.clock() - lastInj < 0.25 then
-					task.defer(function() pcall(function() t:CaptureFocus() end) end)
-				end
-			end)
-		end)
-
-		-- gui buttons (start / stop fishing)
-		local function findBtn(exact)
-			for _, d in ipairs(pg:GetDescendants()) do
-				if (d:IsA("TextButton") or d:IsA("TextLabel")) and visible(d) then
-					local t = string.lower((d.Text:gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")))
-					if t == exact then
-						return (d:IsA("GuiButton") and d) or d:FindFirstAncestorWhichIsA("GuiButton") or d
-					end
-				end
-			end
-		end
-
-		local function clickGui(o)
-			forceRelease()
-			atSafe = false -- kursor akan pindah ke tombol, nanti dikembalikan
-			if typeof(firesignal) == "function" and o:IsA("GuiButton") then
-				if pcall(function()
-					firesignal(o.MouseButton1Down)
-					firesignal(o.MouseButton1Click)
-					firesignal(o.Activated)
-					end) then
-					return
-				end
-			end
-			local p, s = o.AbsolutePosition, o.AbsoluteSize
-			if s.X < 4 or s.Y < 4 then return end
-			local x, y = p.X + s.X / 2, p.Y + s.Y / 2 + GS:GetGuiInset().Y
-			if typeof(mousemoveabs) == "function" then pcall(mousemoveabs, x, y) end
-			pcall(function()
-				VIM:SendMouseButtonEvent(x, y, 0, true, game, 1)
-				task.wait(0.06)
-				VIM:SendMouseButtonEvent(x, y, 0, false, game, 1)
-			end)
-			-- balikin kursor ke titik tap supaya tap berikutnya tidak kena tombol
-			local sx, sy = safePt()
-			if typeof(mousemoveabs) == "function" then
-				task.wait(0.05)
-				pcall(mousemoveabs, sx, sy)
-				atSafe = true
-				lastMouse = os.clock()
-			end
-		end
-
-		local function startFishing()
-			if findBtn("stop fishing") then return end
-			local b = findBtn("start fishing")
-			if b then
-				log("Start Fishing")
-				clickGui(b)
-			end
-		end
-
-		local function recast()
-			local b = findBtn("stop fishing")
-			if b then
-				log("Recast")
-				clickGui(b)
-				task.wait(1.2)
-				startFishing()
-			end
-		end
-
-		-- gauge detection
-		local function scan(r, sw)
-			local os_, ws = {}, {}
-			for _, d in ipairs(r:GetDescendants()) do
-				if d:IsA("Frame") and d.BackgroundTransparency < 0.5 then
-					local s, p = d.AbsoluteSize, d.AbsolutePosition
-					if s.X >= 6 and s.Y >= 2 and (p.X + s.X / 2) <= sw * C.MAX_X then
-						local c = d.BackgroundColor3
-						if s.Y >= 20 and isOrange(c) and visible(d) then
-							os_[#os_ + 1] = d
-						elseif s.Y <= 16 and isWhite(c) and visible(d) then
-							ws[#ws + 1] = d
-						end
-					end
-				end
-			end
-			for _, o in ipairs(os_) do
-				local ox, ow = o.AbsolutePosition.X, o.AbsoluteSize.X
-				for _, w in ipairs(ws) do
-					local wx = w.AbsolutePosition.X + w.AbsoluteSize.X / 2
-					if wx >= ox - 20 and wx <= ox + ow + 20 then return o, w end
-				end
-			end
-		end
-
-		local function valid(o) return o and o.Parent and o.AbsoluteSize.X > 0 and visible(o) end
-
-		local function dropGauge(why)
-			if hadGauge then log("Gauge lepas:", why) end
-			if why == "hilang" then rounds = rounds + 1 end
-			hadGauge = false
-			oz, wz = nil, nil
-			forceRelease()
-		end
-
-		local function setEnabled(v)
-			enabled = v
-			if not v then
-				forceRelease()
-				oz, wz, hadGauge = nil, nil, false
-			else
-				lastSeen = os.clock()
-			end
-			applyCursor()
-			log(v and "ON" or "OFF")
-		end
-		pcall(function() status.Activated:Connect(function() setEnabled(not enabled) end) end)
-		if C.KEY then
-			cn(UIS.InputBegan, function(i, gp)
-				if not gp and i.KeyCode == C.KEY then setEnabled(not enabled) end
-			end)
-		end
-
-		-- main loop
-		local function step(dt)
-			if not enabled then return end
-			local cam = workspace.CurrentCamera
-			local vp = cam and cam.ViewportSize or V2(1920, 1080)
-			local now = os.clock()
-			if not (valid(oz) and valid(wz)) then
-				if oz or wz then dropGauge("hilang") end
-				if holding then forceRelease() end
-				if now - lastScan < C.RESCAN then return end
-				lastScan = now
-				local r = (root and root.Parent) and root or pg
-				oz, wz = scan(r, vp.X)
-				if not oz and r ~= pg then
-					rootMiss = rootMiss + 1
-					if rootMiss >= 8 then root, rootMiss = nil, 0 end
-				end
-				if oz then
-					rootMiss = 0
-					root = oz:FindFirstAncestorWhichIsA("ScreenGui") or root
-					hadGauge = true
-					lastSeen = now
-					lastMoved = now
-					lastOY, lastWY = oz.AbsolutePosition.Y, wz.AbsolutePosition.Y
-					oPrev = lastOY + oz.AbsoluteSize.Y / 2
-					wPrev = lastWY + wz.AbsoluteSize.Y / 2
-					wVel, lastRise = 0, now
-					tapped, tapBusy, prevRel = false, false, nil
-					pcall(function()
-						if typeof(mousemoveabs) == "function" then
-							local px, py = safePt()
-							mousemoveabs(px, py)
-							atSafe, lastMouse = true, now
-						end
-					end)
 					log("Gauge ditemukan")
 					return
 				end
@@ -1343,7 +757,7 @@ LP77t18ARxGfDevvhFsAAAAASUVORK5CYII=
 		lbl(tb, {
 			Position = O(6, 0),
 			Size = U(1, -40, 1, 0),
-			Text = "CULEX AUTOFISH  [v2.6]",
+			Text = "CULEX AUTOFISH  [v2.2]",
 			Font = FB,
 			TextSize = 14,
 			TextColor3 = AC
@@ -1506,20 +920,11 @@ LP77t18ARxGfDevvhFsAAAAASUVORK5CYII=
 		end
 
 		local function act(P, label, txt, fn)
-			local b = tbtn(card(P, label), {
+			tbtn(card(P, label), {
 				Size = O(76, 24),
 				BackgroundColor3 = AC,
 				Text = txt
-			})
-			b.Activated:Connect(function()
-				-- kedip hijau tiap ditekan (kecuali tombol yang lagi "aktif")
-				b.BackgroundColor3 = RGB(30, 150, 85)
-				task.delay(0.3, function()
-					if b.Parent and not b:GetAttribute("hold") then b.BackgroundColor3 = AC end
-				end)
-				pcall(fn)
-			end)
-			return b
+			}).Activated:Connect(function() pcall(fn) end)
 		end
 
 		-- profile
@@ -1542,56 +947,21 @@ LP77t18ARxGfDevvhFsAAAAASUVORK5CYII=
 		lbl(pc, {Position = O(96, 6), Size = U(1, -100, 1, -10), Font = FC, TextSize = 12, TextYAlignment = E.TextYAlignment.Top,
 			Text = string.format("%s\n@%s\nID    : %d\nUmur  : %d hari\nExec  : %s\nDevice: %s", lp.DisplayName, lp.Name, lp.UserId, lp.AccountAge, tostring(ex), (UIS.TouchEnabled and not UIS.KeyboardEnabled) and "Mobile" or "PC")})
 
-		-- titik tap: tekan "Atur", lalu tap di layar
-		local pickingTap, atBtn = false, nil
-
-		local function pickState(on)
-			pickingTap = on
-			if atBtn then
-				atBtn:SetAttribute("hold", on)
-				atBtn.BackgroundColor3 = on and RGB(255, 150, 0) or AC
-				atBtn.Text = on and "Tap..." or "Atur"
-			end
-		end
-
-		cn(UIS.InputBegan, function(i)
-			if not pickingTap then return end
-			local okType = i.UserInputType == E.UserInputType.Touch or (not UIS.TouchEnabled and i.UserInputType == E.UserInputType.MouseButton1)
-			if not okType then return end
-			pickState(false)
-			local cam = workspace.CurrentCamera
-			local vp = cam and cam.ViewportSize or V2(1920, 1080)
-			local x = math.clamp(i.Position.X / vp.X, 0.02, 0.98)
-			local y = math.clamp((i.Position.Y + GS:GetGuiInset().Y) / vp.Y, 0.02, 0.98)
-			C.SAFE_X, C.SAFE_Y = x, y
-			pcall(function() writefile(C.TAP_FILE, string.format("%.4f,%.4f", x, y)) end)
-			AF.log(string.format("titik tap disimpan (%.0f%%, %.0f%%)", x * 100, y * 100))
-		end)
-
 		-- automatically
 		local P2 = newPage("Automatically")
 		head(P2, "Auto Fish")
-		-- satu tombol: reel + auto tap + auto start + auto recast
-		sw(P2, "Script (ON/OFF)", function() return AF.get().on end, function(v) AF.set(v) end)
-		atBtn = act(P2, "Titik tap", "Atur", function()
-			if pickingTap then
-				pickState(false)
-				AF.log("atur titik tap dibatalkan")
-			else
-				pickState(true)
-				AF.log("tap di layar untuk titik tap...")
-			end
-		end)
+		sw(P2, "Script ON/OFF (semua fitur)", function() return AF.get().on end, function(v) AF.set(v) end)
 		head(P2, "Kalibrasi")
 		stp(P2, "Tap lead (detik)", "TAP_LEAD", 0.005, 0, 0.15, "%.3f")
 		stp(P2, "Kemudi lead (detik)", "LEAD", 0.01, 0, 0.2, "%.2f")
 		stp(P2, "Lebar zona tap", "TAP_RATIO", 0.01, 0.02, 0.3, "%.2f")
 		stp(P2, "Ukuran menu", "MENU", 0.05, 0.6, 1.4, "%.2f", function() applyScale() end)
 		head(P2, "Sistem")
-		sw(P2, "Sembunyikan kursor", function() return C.HIDE_CURSOR end, function(v)
+		sw(P2, "Sembunyikan kursor Roblox", function() return C.HIDE_CURSOR end, function(v)
 			C.HIDE_CURSOR = v
 			AF.apply()
 		end)
+		sw(P2, "Klik tanpa kursor (VIM)", function() return C.VCLICK end, function(v) C.VCLICK = v end)
 		sw(P2, "Anti-AFK", function() return C.AFK end, function(v) C.AFK = v end)
 		sw(P2, "Auto rejoin", function() return C.REJOIN end, function(v) C.REJOIN = v end)
 		sw(P2, "Label status", function() return C.LABEL end, function(v)
@@ -1744,7 +1114,7 @@ LP77t18ARxGfDevvhFsAAAAASUVORK5CYII=
 		local hud = {}
 
 		local function scanHud()
-			local L, r, full = {}, {}, nil
+			local L, r, full = {}, {}
 			for _, d in ipairs(pg:GetDescendants()) do
 				if d:IsA("TextLabel") and d.Text ~= "" and not d:IsDescendantOf(gui) and vis(d) then
 					local t = d.Text
